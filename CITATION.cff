@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite the associated paper, this repository commit, Alexandria, ABACUS, and the evaluated model implementations."
+title: "ElectronicStateBench: Closed-Loop Evaluation of Learned DFT Initializers"
+type: software
+version: 0.1.0
+date-released: 2026-07-22
+repository-code: "https://github.com/pincher-chen/ElectronicStateBench"
+authors:
+  - family-names: Chen
+    given-names: Pin

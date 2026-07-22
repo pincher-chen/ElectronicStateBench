@@ -1,0 +1,17 @@
+{
+  "archive_bytes": 674043306228,
+  "archives": 174,
+  "charge_archives": 87,
+  "checks": [
+    "gzip/tar stream integrity",
+    "member name and count",
+    "payload byte count",
+    "payload SHA-256 against combined source",
+    "charge restart float64/complex128 record validation"
+  ],
+  "dm_archives": 87,
+  "members": 87640,
+  "payload_bytes": 948755426932,
+  "schema": "rhoHD-43K.one-step-split-validation.v1",
+  "status": "ok"
+}

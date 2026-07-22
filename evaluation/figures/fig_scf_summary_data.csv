@@ -1,0 +1,9 @@
+target,model,formulation,native_error,reference_error,median_delta_i
+rho,ELECTRAFI,direct,0.00951,0.04508,1
+rho,Charge3Net,direct,0.004354,0.04508,3
+rho,Charge3Net-Drho,residual,0.01546,0.04508,-1
+rho,EdenGNN-Drho,residual,0.01671,0.04508,-1
+D,HamGNN-D,direct,0.0005389,0.00005832,-2
+D,HamGNN-DD,residual,0.0001629,0.00005832,0
+H,HamGNN-H,direct,0.0004955,0.00004706,-5
+H,NextHAM-DH,residual,0.0001524,0.00004706,-1

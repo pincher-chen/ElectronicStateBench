@@ -1,0 +1,51 @@
+defaults:
+  - model: edengnn_density
+  - data: mp_data
+  - _self_
+
+nnodes: 1
+nprocs: 4
+steps: 100000
+cube_dir:
+checkpoint_path:
+log_dir: ./results/edengnn/hcd_restart_dcd
+
+seed: 42
+cutoff: 4.0
+batch_size: 1
+lr: 0.001
+
+data:
+  data_root: /path/to/node-local/EdenGNN_hcd_restart_dcd/samples.txt
+  batch_size: ${batch_size}
+  train_workers: 4
+  val_workers: 2
+  pin_memory: False
+  train_probes: 512
+  val_probes: 2048
+  test_probes: 4096
+  split_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/split.json
+  charge_norm_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/charge_norms.csv
+  grid_size_file:
+  max_grid_construction_size: 10000000
+  drop_last: True
+  distributed_val: True
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: False
+
+model:
+  optimizer:
+    lr: ${lr}
+  lr_scheduler:
+    beta: 3000
+  model:
+    num_interactions: 3
+    num_neighbors: 20
+    mul: 128
+    lmax: 2
+    cutoff: ${cutoff}
+    num_basis: 16
+    density_channels: 8
+    radial_hidden: 64
+    radial_context_size: 16

@@ -1,0 +1,36 @@
+# EdenGNN density branch as specified in arXiv:2510.00788v2, Methods 4.2.
+# The criterion below is solver-aligned for ABACUS DCD restart acceleration:
+# it keeps the paper's electron-normalized density metric and adds DCD neutrality.
+model:
+  _target_: src.charge3net.models.e3.PaperEdenGNNDensityModel
+  num_interactions: 3
+  num_neighbors: 20
+  cutoff: 4.0
+  lmax: 6
+  num_basis: 8
+  element_embedding_size: 8
+  density_channels: 4
+  radial_hidden: 64
+  spin: false
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  weight_decay: 1.0e-6
+
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+  _partial_: true
+  mode: min
+  factor: 0.5
+  patience: 5
+  threshold: 1.0e-4
+  min_lr: 1.0e-6
+
+criterion:
+  _target_: src.charge3net.models.loss.SolverAlignedDCDLoss
+  density_weight: 1.0
+  neutrality_weight: 0.1
+
+batch_size: ${batch_size}
+max_predict_batch_probes: 2500

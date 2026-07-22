@@ -1,0 +1,50 @@
+defaults:
+  - model: edengnn_density
+  - data: mp_data
+  - _self_
+
+nnodes: 1
+nprocs: 4
+steps: 1
+cube_dir:
+checkpoint_path:
+log_dir: ./results/edengnn/hcd_dcd_smoke
+
+seed: 42
+cutoff: 2.5
+batch_size: 1
+lr: 0.001
+
+data:
+  data_root: /path/to/node-local/EdenGNN_hcd_dcd_smoke/samples_small.txt
+  batch_size: ${batch_size}
+  train_workers: 0
+  val_workers: 0
+  pin_memory: False
+  train_probes: 16
+  val_probes: 16
+  test_probes: 16
+  split_file: /path/to/node-local/EdenGNN_hcd_dcd_smoke/split_small.json
+  grid_size_file:
+  max_grid_construction_size: 10000000
+  drop_last: True
+  distributed_val: True
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: False
+
+model:
+  optimizer:
+    lr: ${lr}
+  lr_scheduler:
+    beta: 100
+  model:
+    num_interactions: 1
+    num_neighbors: 4
+    mul: 8
+    lmax: 1
+    cutoff: ${cutoff}
+    num_basis: 4
+    density_channels: 2
+    radial_hidden: 8
+    radial_context_size: 4

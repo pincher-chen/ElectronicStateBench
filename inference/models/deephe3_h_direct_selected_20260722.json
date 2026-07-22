@@ -1,0 +1,8 @@
+{
+  "checkpoint_epoch": 27,
+  "checkpoint_sha256": "cb2fc10c70a1afb05ef1cdb903e297214c77844c2c503f5ead03bcd59bc739dc",
+  "checkpoint_val_loss": 0.00021112794410174814,
+  "selection": "lowest completed validation loss available at snapshot time",
+  "snapshot_date": "2026-07-22",
+  "source_run": "logs/deephe3_train_full/2026-07-14_15-30-07_hcd_fixed_4gpu_realistic"
+}

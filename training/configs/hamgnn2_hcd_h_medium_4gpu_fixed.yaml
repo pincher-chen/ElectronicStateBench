@@ -1,0 +1,93 @@
+setup:
+  GNN_Net: HamGNNpre
+  accelerator: ddp
+  property: hamiltonian
+  stage: fit
+  num_gpus: 4
+  precision: 32
+  resume: true
+  checkpoint_path: runs/hamgnn2_hcd_h_medium_4gpu_fixed/checkpoints/last.ckpt
+
+dataset_params:
+  graph_data_path: /path/to/node-local/HCD_processed/full/hamgnn_h_graph_fixed
+  data_format: pt
+  batch_size: 1
+  num_workers: 2
+  preload: 0
+  train_blacklist_path: training/configs/hamgnn_fixed_train_gt800MiB.txt
+  val_blacklist_path: training/configs/hamgnn_fixed_val_gt800MiB.txt
+  test_blacklist_path: training/configs/hamgnn_fixed_test_gt800MiB.txt
+  train_ratio: 0.8
+  val_ratio: 0.1
+  test_ratio: 0.1
+
+representation_nets:
+  HamGNN_pre:
+    cutoff: 26.0
+    cutoff_func: cos
+    radius_type: openmx
+    edge_sh_normalization: component
+    edge_sh_normalize: true
+    irreps_edge_sh: 0e + 1o + 2e + 3o + 4e
+    irreps_node_features: 64x0e+64x0o+32x1o+16x1e+8x2o+16x2e+8x3o+8x3e
+    num_layers: 3
+    num_radial: 64
+    num_types: 120
+    rbf_func: bessel
+    set_features: true
+    radial_MLP: [64, 64]
+    use_corr_prod: false
+    correlation: 1
+    num_hidden_features: 16
+    use_kan: false
+    radius_scale: 1.01
+    build_internal_graph: false
+
+output_nets:
+  output_module: HamGNN_out
+  HamGNN_out:
+    ham_only: true
+    ham_type: abacus
+    nao_max: 40
+    add_H0: false
+    symmetrize: true
+    calculate_band_energy: false
+    soc_switch: false
+    zero_point_shift: false
+    calculate_sparsity: false
+    basis_def_override_path: /path/to/node-local/HCD_processed/full/hamgnn_h_graph_fixed/basis_def_override.json
+
+matrix_focus_loss:
+  enabled: true
+  prediction: hamiltonian
+  target: hamiltonian
+  nao_max: 40
+  onsite: 2.0
+  onsite_diag: 10.0
+  large_abs: 3.0
+  large_abs_cap: 10.0
+
+optim_params:
+  lr: 0.0001
+  gradient_clip_val: 1.0
+  max_epochs: 300
+  min_epochs: 5
+  stop_patience: 15
+
+losses_metrics:
+  losses:
+    - metric: mae
+      prediction: hamiltonian
+      target: hamiltonian
+      loss_weight: 1.0
+  metrics:
+    - metric: mae
+      prediction: hamiltonian
+      target: hamiltonian
+
+profiler_params:
+  train_dir: runs/hamgnn2_hcd_h_medium_4gpu_fixed
+  checkpoint_dir: runs/hamgnn2_hcd_h_medium_4gpu_fixed/checkpoints
+  save_top_k: 3
+  save_last: true
+  step_checkpoint_every_n_train_steps: 1000

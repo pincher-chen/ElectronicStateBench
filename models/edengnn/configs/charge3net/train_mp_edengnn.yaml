@@ -1,0 +1,65 @@
+# Copyright (c) 2023, MASSACHUSETTS INSTITUTE OF TECHNOLOGY
+# EdenGNN-style MP training entry. This keeps Charge3Net's data format but uses
+# an atom-first density expansion model instead of grid/probe message passing.
+defaults:
+  - model: edengnn_density
+  - data: mp_data
+  - override hydra/launcher: submitit_slurm
+  - _self_
+
+nnodes: 2
+nprocs: 2
+
+steps: 1e6
+cube_dir:
+checkpoint_path:
+log_dir: ${hydra:run.dir}
+
+seed: 42
+cutoff: 4.0
+batch_size: 16
+split: "split"
+lr: 0.005
+
+hydra:
+  job:
+    name: mp_edengnn
+  run:
+    dir: ./results/edengnn/${hydra.job.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: ${hydra.run.dir}
+
+  launcher:
+    partition: gaia
+    nodes: ${nnodes}
+    tasks_per_node: 1
+    constraint: xeon-g6
+    timeout_min: 20000
+    additional_parameters:
+      gres: gpu:volta:2
+      exclusive: True
+      distribution: nopack
+  callbacks:
+    log_job_return:
+      _target_: hydra.experimental.callbacks.LogJobReturnCallback
+
+data:
+  batch_size: ${batch_size}
+  train_workers: 8
+  val_workers: 8
+  pin_memory: False
+  train_probes: 200
+  val_probes: 400
+  test_probes: 1000
+  split_file: ./data/mp/${split}.json
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: False
+
+model:
+  optimizer:
+    lr: ${lr}
+  lr_scheduler:
+    beta: 3e3
+  model:
+    cutoff: ${cutoff}

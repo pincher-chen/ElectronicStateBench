@@ -1,0 +1,1515 @@
+diff --git a/README.md b/README.md
+index 680596b..e7a3bf7 100644
+--- a/README.md
++++ b/README.md
+@@ -56,7 +56,7 @@ DeepH-E3 also has its own input conversion utility. You can use the command
+ 
+ to preprocess DFT data. The default config file for `preprocess.ini` can be found in `DeepH-E3/deephe3/default_configs/base_default.ini`. This default config also includes a description of each input variables.
+ 
+-### Train your model
++### Train your model
+ 
+ Based on the data, one can train the DeepH-E3 model. Training can be done by the command
+ 
+@@ -64,7 +64,22 @@ Based on the data, one can train the DeepH-E3 model. Training can be done by the
+ /path/to/deephe3-train.py train.ini
+ ```
+ 
+-The default config file for `train.ini` can be found in `DeepH-E3/deephe3/default_configs/train_default.ini`. This default config also includes a description of each input variables.
++The default config file for `train.ini` can be found in `DeepH-E3/deephe3/default_configs/train_default.ini`. This default config also includes a description of each input variables.
++
++#### Mixed-composition / multi-element datasets
++
++The graph builder constructs the element vocabulary from every structure below
++`raw_data_dir`; it is therefore valid for different structures to contain
++different subsets of elements.  Each atomic number must, however, use one
++identical `orbital_types.dat` definition in every structure.  This is required
++because one Hamiltonian output channel has a fixed orbital angular-momentum
++meaning.  The loader reports the two conflicting structure directories when it
++finds a mismatch.
++
++When changing the collection of elements or the orbital basis, remove the
++existing `HGraph-*.pkl` cache (or choose a new `dataset_name`) and train a new
++checkpoint.  Checkpoints made with the legacy element-pair one-hot encoder are
++not compatible with the scalable ordered-endpoint encoder used by this version.
+ 
+ ### Model inference
+ 
+diff --git a/deephe3/data.py b/deephe3/data.py
+index caf018e..86e6953 100755
+--- a/deephe3/data.py
++++ b/deephe3/data.py
+@@ -7,12 +7,46 @@ from pymatgen.core.structure import Structure
+ import numpy as np
+ import torch
+ from torch_geometric.data import InMemoryDataset
+-from pathos.multiprocessing import ProcessingPool as Pool
++from torch.utils.data import Dataset as TorchDataset
++try:
++    # pathos can serialize a wider range of callables, but graph generation
++    # only needs a normal process pool in the common case.  Keeping this
++    # optional makes the reader usable in existing HamGNN environments.
++    from pathos.multiprocessing import ProcessingPool as Pool
++except ImportError:
++    from multiprocessing.pool import Pool
+ 
+ from .graph import get_graph, load_orbital_types
+ from .utils import process_targets
+ from .e3modules import e3TensorDecomp
+ 
++
++def build_graph_from_folder(folder, radius, max_num_nbr, edge_Aij,
++                            default_dtype_torch, target_file_name,
++                            inference=False, only_ij=False):
++    """Load one DeepH-preprocessed structure without materialising a dataset."""
++    stru_id = os.path.split(folder)[-1]
++    site_positions = np.loadtxt(os.path.join(folder, 'site_positions.dat')).T
++    elements = np.loadtxt(os.path.join(folder, 'element.dat'))
++    if len(elements.shape) == 0:
++        elements = elements[None]
++        site_positions = site_positions[None, :]
++    structure = Structure(np.loadtxt(os.path.join(folder, 'lat.dat')).T,
++                          elements, site_positions, coords_are_cartesian=True,
++                          to_unit_cell=False)
++    cart_coords = torch.tensor(structure.cart_coords, dtype=default_dtype_torch)
++    frac_coords = torch.tensor(structure.frac_coords, dtype=default_dtype_torch)
++    numbers = torch.tensor(structure.atomic_numbers)
++    structure.lattice.matrix.setflags(write=True)
++    lattice = torch.tensor(structure.lattice.matrix, dtype=default_dtype_torch)
++    return get_graph(
++        cart_coords, frac_coords, numbers, stru_id, r=radius,
++        max_num_nbr=max_num_nbr, edge_Aij=edge_Aij, lattice=lattice,
++        default_dtype_torch=default_dtype_torch, data_folder=folder,
++        target_file_name=target_file_name, inference=inference,
++        only_ij=only_ij, create_from_DFT=radius < 0,
++    )
++
+ class AijData(InMemoryDataset):
+     def __init__(self, raw_data_dir: str, graph_dir: str, target: str,
+                  dataset_name : str, multiprocessing: bool, radius: float, max_num_nbr: int, edge_Aij: bool,
+@@ -129,29 +163,11 @@ raw_data_dir
+             )
+ 
+     def process_worker(self, folder, **kwargs):
+-        stru_id = os.path.split(folder)[-1]
+-
+-        
+-        site_positions = np.loadtxt(os.path.join(folder, 'site_positions.dat')).T
+-        elements = np.loadtxt(os.path.join(folder, 'element.dat'))
+-        if len(elements.shape) == 0:
+-            elements = elements[None]
+-            site_positions = site_positions[None, :]
+-        structure = Structure(np.loadtxt(os.path.join(folder, 'lat.dat')).T,
+-                              elements,
+-                              site_positions,
+-                              coords_are_cartesian=True,
+-                              to_unit_cell=False)
+-
+-        cart_coords = torch.tensor(structure.cart_coords, dtype=self.default_dtype_torch)
+-        frac_coords = torch.tensor(structure.frac_coords, dtype=self.default_dtype_torch)
+-        numbers = torch.tensor(structure.atomic_numbers)
+-        structure.lattice.matrix.setflags(write=True)
+-        lattice = torch.tensor(structure.lattice.matrix, dtype=self.default_dtype_torch)
+-        return get_graph(cart_coords, frac_coords, numbers, stru_id, r=self.radius, max_num_nbr=self.max_num_nbr,
+-                         edge_Aij=self.edge_Aij, lattice=lattice, default_dtype_torch=self.default_dtype_torch,
+-                         data_folder=folder, target_file_name=self.target_file_name, inference=self.inference, 
+-                         only_ij=self.only_ij, create_from_DFT=self.create_from_DFT, **kwargs)
++        return build_graph_from_folder(
++            folder, self.radius, self.max_num_nbr, self.edge_Aij,
++            self.default_dtype_torch, self.target_file_name,
++            inference=self.inference, only_ij=self.only_ij,
++        )
+ 
+     def process(self):
+         begin = time.time()
+@@ -161,6 +177,9 @@ raw_data_dir
+             if {'element.dat', 'orbital_types.dat', 'lat.dat', 'site_positions.dat'}.issubset(files):
+                 if self.target_file_name in files:
+                     folder_list.append(root)
++        # A stable ordering makes the element vocabulary and graph cache
++        # reproducible when a dataset is stored in nested directories.
++        folder_list.sort()
+         folder_list = folder_list[: self.nums]
+         assert len(folder_list) != 0, "Can not find any structure"
+         print('Found %d structures, have cost %d seconds' % (len(folder_list), time.time() - begin))
+@@ -179,13 +198,8 @@ raw_data_dir
+         for d in data_list:
+             assert spinful == d.spinful
+             
+-        _, orbital_types = load_orbital_types(path=os.path.join(folder_list[0], 'orbital_types.dat'),
+-                                           return_orbital_types=True) 
+-        elements = np.loadtxt(os.path.join(folder_list[0], 'element.dat'))
+-        orbital_types_new = []
+-        for i in range(len(index_to_Z)):
+-            orbital_types_new.append(orbital_types[np.where(elements == index_to_Z[i].numpy())[0][0]])
+-        #TODO 数据集包含不同元素
++        orbital_types_new = self.collect_orbital_types(folder_list, index_to_Z)
++        self.pad_Aij_to_global_basis(data_list, orbital_types_new, spinful)
+ 
+         begin = time.time()
+         data, slices = self.collate(data_list)
+@@ -193,9 +207,18 @@ raw_data_dir
+         print('Finished saving %d structures to save_graph_dir, have cost %d seconds' % (len(data_list), time.time() - begin))
+ 
+     def element_statistics(self, data_list):
+-        # TODO 没有处理数据集包括不同元素组成的情况
+-        index_to_Z, inverse_indices = torch.unique(data_list[0].x, sorted=True, return_inverse=True)
+-        Z_to_index = torch.full((100,), -1, dtype=torch.int64)
++        """Build one element vocabulary from the *whole* dataset.
++
++        Graph labels are indexed by atomic number before this method runs.  It
++        is therefore essential not to take the vocabulary from the first
++        structure: a mixed-composition dataset can otherwise silently map an
++        element in a later structure to ``-1``.
++        """
++        index_to_Z = torch.unique(
++            torch.cat([data.x.reshape(-1) for data in data_list]), sorted=True
++        ).to(torch.int64)
++        max_atomic_number = int(index_to_Z.max().item())
++        Z_to_index = torch.full((max_atomic_number + 1,), -1, dtype=torch.int64)
+         Z_to_index[index_to_Z] = torch.arange(len(index_to_Z))
+ 
+         for data in data_list:
+@@ -203,6 +226,78 @@ raw_data_dir
+ 
+         return index_to_Z, Z_to_index
+ 
++    @staticmethod
++    def collect_orbital_types(folder_list, index_to_Z):
++        """Return a canonical orbital-type list ordered as ``index_to_Z``.
++
++        ``orbital_types.dat`` is per atom in DeepH's preprocessed format.  A
++        universal model needs a single, consistent numerical basis for each
++        atomic number across all structures.  We gather it from every sample
++        and fail early if the same element is represented by different bases;
++        mixing such labels would make both losses and reconstructed HR blocks
++        ill-defined.
++        """
++        orbital_types_by_Z = {}
++        source_by_Z = {}
++        for folder in folder_list:
++            elements = np.atleast_1d(np.loadtxt(os.path.join(folder, 'element.dat'), dtype=np.int64))
++            _, orbital_types = load_orbital_types(
++                path=os.path.join(folder, 'orbital_types.dat'), return_orbital_types=True
++            )
++            if len(elements) != len(orbital_types):
++                raise ValueError(
++                    f'{folder}: element.dat has {len(elements)} entries but '
++                    f'orbital_types.dat has {len(orbital_types)} lines'
++                )
++            for Z, orbital_type in zip(elements, orbital_types):
++                Z = int(Z)
++                orbital_type = tuple(int(l) for l in orbital_type)
++                if Z in orbital_types_by_Z and orbital_types_by_Z[Z] != orbital_type:
++                    raise ValueError(
++                        f'Inconsistent orbital_types for Z={Z}: '
++                        f'{orbital_types_by_Z[Z]} in {source_by_Z[Z]}, but '
++                        f'{orbital_type} in {folder}. Use one ABACUS orbital basis per element.'
++                    )
++                orbital_types_by_Z[Z] = orbital_type
++                source_by_Z.setdefault(Z, folder)
++
++        missing = [int(Z) for Z in index_to_Z.tolist() if int(Z) not in orbital_types_by_Z]
++        if missing:
++            raise ValueError(f'Missing orbital_types.dat entries for atomic numbers: {missing}')
++        return [list(orbital_types_by_Z[int(Z)]) for Z in index_to_Z.tolist()]
++
++    @staticmethod
++    def pad_Aij_to_global_basis(data_list, orbital_types, spinful):
++        """Pad per-structure Hamiltonian labels for PyG in-memory collation.
++
++        DeepH preprocessing stores an ``Aij`` tensor with the largest AO count
++        *inside that structure*.  This differs between compositions, whereas
++        ``InMemoryDataset.collate`` requires all non-concatenation dimensions
++        to match.  Padding with NaN is safe: ``set_mask`` selects only real
++        element/orbital blocks and its mask excludes every padded entry.
++        """
++        max_num_orbital = max(
++            sum(2 * l + 1 for l in atom_orbital_types)
++            for atom_orbital_types in orbital_types
++        )
++        matrix_size = max_num_orbital * (2 if spinful else 1)
++        for data in data_list:
++            if data.Aij is None:
++                continue
++            if data.Aij.shape[1:] == (matrix_size, matrix_size):
++                continue
++            if data.Aij.shape[1] > matrix_size or data.Aij.shape[2] > matrix_size:
++                raise ValueError(
++                    f'Label matrix {tuple(data.Aij.shape[1:])} exceeds the '
++                    f'global basis size {matrix_size}'
++                )
++            Aij_padded = torch.full(
++                (data.Aij.shape[0], matrix_size, matrix_size),
++                torch.nan, dtype=data.Aij.dtype, device=data.Aij.device
++            )
++            Aij_padded[:, :data.Aij.shape[1], :data.Aij.shape[2]] = data.Aij
++            data.Aij = Aij_padded
++
+     def set_mask(self, targets, del_Aij=True, convert_to_net=False):
+         begin = time.time()
+         print("\nSetting mask for dataset...")
+@@ -241,10 +336,34 @@ raw_data_dir
+ 
+             atomic_number_edge_i = data.x[data.edge_index[0]]
+             atomic_number_edge_j = data.x[data.edge_index[1]]
+-
++            # Only a small subset of the global Z_i--Z_j vocabulary occurs in
++            # one crystal.  Index those pairs once, then query each output
++            # block by the pairs actually present.  The former implementation
++            # scanned every global pair over every edge, which becomes the
++            # dominant cost for a universal multi-element dataset.
++            present_pairs = []
++            edge_pair_indices = torch.stack([atomic_number_edge_i, atomic_number_edge_j], dim=1)
++            for pair in torch.unique(edge_pair_indices, dim=0).tolist():
++                condition_atomic_number_i, condition_atomic_number_j = map(int, pair)
++                N_M_str = (
++                    f'{self.info["index_to_Z"][condition_atomic_number_i].item()} '
++                    f'{self.info["index_to_Z"][condition_atomic_number_j].item()}'
++                )
++                condition_index = torch.nonzero(
++                    (atomic_number_edge_i == condition_atomic_number_i)
++                    & (atomic_number_edge_j == condition_atomic_number_j),
++                    as_tuple=False,
++                ).flatten()
++                present_pairs.append((
++                    N_M_str, condition_atomic_number_i,
++                    condition_atomic_number_j, condition_index,
++                ))
+             for index_out, equivariant_block in enumerate(equivariant_blocks):
+-                for N_M_str, block_slice in equivariant_block.items():
+-                    condition_atomic_number_i, condition_atomic_number_j = map(lambda x: self.info["Z_to_index"][int(x)], N_M_str.split())
++                out_slice = slice(out_slices[index_out], out_slices[index_out + 1])
++                for N_M_str, condition_atomic_number_i, condition_atomic_number_j, condition_index in present_pairs:
++                    block_slice = equivariant_block.get(N_M_str)
++                    if block_slice is None:
++                        continue
+                     condition_slice_i = slice(block_slice[0], block_slice[1])
+                     condition_slice_j = slice(block_slice[2], block_slice[3])
+                     if spinful:
+@@ -253,23 +372,18 @@ raw_data_dir
+                         condition_slice_j_ds = slice(atom_num_orbital[condition_atomic_number_j] + block_slice[2],
+                                                      atom_num_orbital[condition_atomic_number_j] + block_slice[3])
+                     if data.Aij is not None:
+-                        out_slice = slice(out_slices[index_out], out_slices[index_out + 1])
+-                        condition_index = torch.where(
+-                            (atomic_number_edge_i == condition_atomic_number_i)
+-                            & (atomic_number_edge_j == condition_atomic_number_j)
+-                        )
+                         if spinful:
+                             # noncollinear spin block order:
+                             # 0(uu) 1(ud)
+                             # 2(du) 3(dd)
+-                            label[condition_index[0], 0, out_slice] += data.Aij[:, condition_slice_i, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
+-                            label[condition_index[0], 1, out_slice] += data.Aij[:, condition_slice_i, condition_slice_j_ds].reshape(data.num_edges, -1)[condition_index]
+-                            label[condition_index[0], 2, out_slice] += data.Aij[:, condition_slice_i_ds, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
+-                            label[condition_index[0], 3, out_slice] += data.Aij[:, condition_slice_i_ds, condition_slice_j_ds].reshape(data.num_edges, -1)[condition_index]
+-                            mask[condition_index[0], :, out_slice] += 1
++                            label[condition_index, 0, out_slice] += data.Aij[:, condition_slice_i, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
++                            label[condition_index, 1, out_slice] += data.Aij[:, condition_slice_i, condition_slice_j_ds].reshape(data.num_edges, -1)[condition_index]
++                            label[condition_index, 2, out_slice] += data.Aij[:, condition_slice_i_ds, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
++                            label[condition_index, 3, out_slice] += data.Aij[:, condition_slice_i_ds, condition_slice_j_ds].reshape(data.num_edges, -1)[condition_index]
++                            mask[condition_index, :, out_slice] += 1
+                         else:
+-                            label[condition_index[0], out_slice] += data.Aij[:, condition_slice_i, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
+-                            mask[condition_index[0], out_slice] += 1
++                            label[condition_index, out_slice] += data.Aij[:, condition_slice_i, condition_slice_j].reshape(data.num_edges, -1)[condition_index]
++                            mask[condition_index, out_slice] += 1
+             if del_Aij:
+                 del data.Aij_mask
+             if data.Aij is not None:
+@@ -293,4 +407,150 @@ raw_data_dir
+         self.data, self.slices = data, slices
+         print(f"Finished setting mask for dataset, cost {time.time() - begin:.2f} seconds")
+ 
+-        return out_js_list, out_slices
+\ No newline at end of file
++        return out_js_list, out_slices
++
++
++class LazyAijData(TorchDataset):
++    """Split-aware, per-structure DeepH-E3 dataset for full HCD training.
++
++    Unlike :class:`AijData`, this class never concatenates every ``Aij`` into
++    one in-memory tensor.  It reads one preprocessed structure in ``__getitem__``
++    and constructs only that structure's masked target.  ``split_dir`` must
++    contain the already-filtered ``train.txt``, ``val.txt`` and ``test.txt``
++    lists generated from the HamGNN-fixed split.
++    """
++
++    def __init__(self, raw_data_dir, split_dir, target, radius, max_num_nbr,
++                 edge_Aij, default_dtype_torch, inference=False, only_ij=False):
++        self.raw_data_dir = raw_data_dir
++        self.split_dir = split_dir
++        self.target = target
++        self.radius = radius
++        self.max_num_nbr = max_num_nbr
++        self.edge_Aij = edge_Aij
++        self.default_dtype_torch = default_dtype_torch
++        self.inference = inference
++        self.only_ij = only_ij
++        self.target_file_name = 'overlaps.h5' if inference else f'{target}s.h5'
++
++        self.stru_ids = []
++        self.split_indices = {}
++        seen = set()
++        for split in ('train', 'val', 'test'):
++            list_path = os.path.join(split_dir, f'{split}.txt')
++            if not os.path.isfile(list_path):
++                raise FileNotFoundError(f'Missing fixed split list: {list_path}')
++            ids = [line.strip() for line in open(list_path) if line.strip()]
++            overlap = seen.intersection(ids)
++            if overlap:
++                raise ValueError(f'Samples occur in multiple fixed splits: {sorted(overlap)[:5]}')
++            start = len(self.stru_ids)
++            self.stru_ids.extend(ids)
++            self.split_indices[split] = list(range(start, len(self.stru_ids)))
++            seen.update(ids)
++        self.folders = [os.path.join(raw_data_dir, stru_id) for stru_id in self.stru_ids]
++        missing = [folder for folder in self.folders if not os.path.isdir(folder)]
++        if missing:
++            raise FileNotFoundError(f'{len(missing)} fixed-split structures are missing; example: {missing[0]}')
++
++        self.info = self._build_info()
++        self._targets = None
++        self._equivariant_blocks = None
++        self._out_slices = None
++        self._atom_num_orbital = None
++
++    def _build_info(self):
++        all_elements = []
++        spinful_values = set()
++        for folder in tqdm.tqdm(self.folders, desc='Scanning fixed-split metadata'):
++            all_elements.append(torch.as_tensor(
++                np.atleast_1d(np.loadtxt(os.path.join(folder, 'element.dat'), dtype=np.int64))
++            ))
++            with open(os.path.join(folder, 'info.json')) as f:
++                import json
++                spinful_values.add(bool(json.load(f)['isspinful']))
++        if len(spinful_values) != 1:
++            raise ValueError(f'Mixed spinful/non-spinful structures are unsupported: {spinful_values}')
++        index_to_Z = torch.unique(torch.cat(all_elements), sorted=True).to(torch.int64)
++        max_Z = int(index_to_Z.max().item())
++        Z_to_index = torch.full((max_Z + 1,), -1, dtype=torch.int64)
++        Z_to_index[index_to_Z] = torch.arange(len(index_to_Z))
++        orbital_types = AijData.collect_orbital_types(self.folders, index_to_Z)
++        return dict(spinful=spinful_values.pop(), index_to_Z=index_to_Z,
++                    Z_to_index=Z_to_index, orbital_types=orbital_types)
++
++    def __len__(self):
++        return len(self.stru_ids)
++
++    def set_mask(self, targets, del_Aij=True, convert_to_net=False):
++        if convert_to_net:
++            raise NotImplementedError('LazyAijData currently supports convert_net_out=False only')
++        self._targets = targets
++        self._equivariant_blocks, _, self._out_slices = process_targets(
++            self.info['orbital_types'], self.info['index_to_Z'], targets
++        )
++        self._atom_num_orbital = [
++            sum(2 * l + 1 for l in orbital_types)
++            for orbital_types in self.info['orbital_types']
++        ]
++        return self._out_slices
++
++    def __getitem__(self, index):
++        if self._targets is None and not self.inference:
++            raise RuntimeError('Call set_mask(targets) before reading a lazy training dataset')
++        data = build_graph_from_folder(
++            self.folders[index], self.radius, self.max_num_nbr, self.edge_Aij,
++            self.default_dtype_torch, self.target_file_name,
++            inference=self.inference, only_ij=self.only_ij,
++        )
++        data.x = self._encode_atomic_numbers(data.x)
++        if data.Aij is not None:
++            AijData.pad_Aij_to_global_basis([data], self.info['orbital_types'], self.info['spinful'])
++            self._attach_labels(data)
++        return data
++
++    def _encode_atomic_numbers(self, numbers):
++        numbers = numbers.to(torch.int64)
++        if int(numbers.max()) >= len(self.info['Z_to_index']):
++            raise ValueError(f'Unexpected element in {numbers.tolist()}')
++        encoded = self.info['Z_to_index'][numbers]
++        if torch.any(encoded < 0):
++            raise ValueError(f'Unexpected element in {numbers.tolist()}')
++        return encoded
++
++    def _attach_labels(self, data):
++        spinful = self.info['spinful']
++        dtype = data.Aij.dtype
++        out_dim = self._out_slices[-1]
++        label = torch.zeros((data.num_edges, 4, out_dim), dtype=dtype) if spinful else torch.zeros((data.num_edges, out_dim), dtype=dtype)
++        mask = torch.zeros_like(label, dtype=torch.bool)
++        edge_i = data.x[data.edge_index[0]]
++        edge_j = data.x[data.edge_index[1]]
++        present_pairs = []
++        for pair in torch.unique(torch.stack([edge_i, edge_j], dim=1), dim=0).tolist():
++            i, j = map(int, pair)
++            name = f'{self.info["index_to_Z"][i].item()} {self.info["index_to_Z"][j].item()}'
++            edge_index = torch.nonzero((edge_i == i) & (edge_j == j), as_tuple=False).flatten()
++            present_pairs.append((name, i, j, edge_index))
++        for output_index, equivariant_block in enumerate(self._equivariant_blocks):
++            out_slice = slice(self._out_slices[output_index], self._out_slices[output_index + 1])
++            for name, i, j, edge_index in present_pairs:
++                block = equivariant_block.get(name)
++                if block is None:
++                    continue
++                si, sj = slice(block[0], block[1]), slice(block[2], block[3])
++                if spinful:
++                    ndi, ndj = self._atom_num_orbital[i], self._atom_num_orbital[j]
++                    sid, sjd = slice(ndi + block[0], ndi + block[1]), slice(ndj + block[2], ndj + block[3])
++                    label[edge_index, 0, out_slice] = data.Aij[:, si, sj].reshape(data.num_edges, -1)[edge_index]
++                    label[edge_index, 1, out_slice] = data.Aij[:, si, sjd].reshape(data.num_edges, -1)[edge_index]
++                    label[edge_index, 2, out_slice] = data.Aij[:, sid, sj].reshape(data.num_edges, -1)[edge_index]
++                    label[edge_index, 3, out_slice] = data.Aij[:, sid, sjd].reshape(data.num_edges, -1)[edge_index]
++                    mask[edge_index, :, out_slice] = True
++                else:
++                    label[edge_index, out_slice] = data.Aij[:, si, sj].reshape(data.num_edges, -1)[edge_index]
++                    mask[edge_index, out_slice] = True
++        data.label = label
++        data.mask = mask
++        del data.Aij
++        del data.Aij_mask
+diff --git a/deephe3/default_configs/base_default.ini b/deephe3/default_configs/base_default.ini
+index 68ea13a..40807d9 100644
+--- a/deephe3/default_configs/base_default.ini
++++ b/deephe3/default_configs/base_default.ini
+@@ -36,3 +36,4 @@ save_graph_dir =
+ target_data = hamiltonian
+ dataset_name = 
+ get_overlap = False
++split_dir =
+diff --git a/deephe3/default_configs/train_default.ini b/deephe3/default_configs/train_default.ini
+index 694bc20..019707c 100644
+--- a/deephe3/default_configs/train_default.ini
++++ b/deephe3/default_configs/train_default.ini
+@@ -60,6 +60,9 @@ save_graph_dir =
+ target_data = hamiltonian
+ dataset_name = 
+ get_overlap = False
++; split_dir               string   Optional directory containing fixed train.txt, val.txt and test.txt lists.
++;                                  When set, DeepH-E3 uses lazy per-structure loading and preserves these splits.
++split_dir =
+ 
+ 
+ [train]
+@@ -84,6 +87,9 @@ get_overlap = False
+ 
+ num_epoch = 3000
+ batch_size = 1
++; Write a rolling train-loss point to metrics.csv every N optimizer steps.
++; Validation is still evaluated and recorded once per epoch.
++log_interval_steps = 100
+ extra_validation = []
+ extra_val_test_only = True
+ 
+diff --git a/deephe3/graph.py b/deephe3/graph.py
+index 84f7da0..7beef0b 100755
+--- a/deephe3/graph.py
++++ b/deephe3/graph.py
+@@ -317,7 +317,8 @@ def get_graph(cart_coords, frac_coords, numbers, stru_id, r, max_num_nbr, edge_A
+                 if edge_fea.shape[0] < 0.9 * len(Aij_dict):
+                     warnings.warn("Too many Aijs are not included within the radius")
+                 Aij_mask = torch.zeros(edge_fea.shape[0], dtype=torch.bool)  # Aij_mask[i]代表第 i 个边是否计算了hopping等
+-                # TODO 没有处理数据集包括不同元素组成的情况
++                # Padding is local to this structure.  Dataset-level element
++                # vocabularies and basis consistency are handled in data.py.
+                 if spinful:
+                     # Aij = torch.full([edge_fea.shape[0], max_num_orbital, max_num_orbital, 8], np.nan,
+                     #                  dtype=default_dtype_torch)
+@@ -391,4 +392,4 @@ def get_graph(cart_coords, frac_coords, numbers, stru_id, r, max_num_nbr, edge_A
+     else:
+         data = Data(x=numbers, edge_index=edge_idx, edge_attr=edge_fea, stru_id=stru_id,
+                     pos=cart_coords.type(default_dtype_torch), lattice=lattice.unsqueeze(0), **kwargs)
+-    return data
+\ No newline at end of file
++    return data
+diff --git a/deephe3/kernel.py b/deephe3/kernel.py
+index dd63fe8..b3673be 100644
+--- a/deephe3/kernel.py
++++ b/deephe3/kernel.py
+@@ -1,5 +1,6 @@
+ import time
+ import os
++import csv
+ from os.path import dirname, abspath
+ import sys
+ import shutil
+@@ -11,11 +12,13 @@ import h5py
+ from tqdm import tqdm
+ 
+ import torch
++import torch.distributed as dist
+ from torch import optim
+-from torch.utils.data import SubsetRandomSampler, DataLoader
++from torch.nn.parallel import DistributedDataParallel
++from torch.utils.data import Subset, SubsetRandomSampler, DataLoader, DistributedSampler
+ from torch.utils.tensorboard import SummaryWriter
+ 
+-from .data import AijData
++from .data import AijData, LazyAijData
+ from .graph import Collater, convert_ijji
+ from .model import Net
+ from .parse_configs import BaseConfig, TrainConfig, EvalConfig
+@@ -26,6 +29,10 @@ from .e3modules import e3TensorDecomp
+ # net_out_info_recorder = namedtuple("net_out_info", ['blocks', 'js', 'slices'])
+ train_info_recorder = namedtuple('train_info', ['epoch', 'global_step', 'lr', 'total_time', 'epoch_time', 'best_loss', 'train_losses', 'val_losses', 'val_loss_list', 'extra_val', 'extra_val_list', ])
+ train_utils_recorder = namedtuple('train_utils', ['optimizer', 'tb_writer', 'loss_criterion'])
++METRICS_FIELDS = [
++    'epoch', 'global_step', 'lr', 'total_time_s', 'epoch_time_s',
++    'train_loss', 'val_loss', 'best_loss',
++]
+ 
+ 
+ class DatasetInfo:
+@@ -41,7 +48,8 @@ class DatasetInfo:
+             raise NotImplementedError
+         self.orbital_types = orbital_types
+         
+-        self.Z_to_index = torch.full((100,), -1, dtype=torch.int64)
++        max_atomic_number = int(self.index_to_Z.max().item())
++        self.Z_to_index = torch.full((max_atomic_number + 1,), -1, dtype=torch.int64)
+         self.Z_to_index[self.index_to_Z] = torch.arange(len(index_to_Z))
+ 
+     @classmethod
+@@ -66,6 +74,38 @@ class DatasetInfo:
+         c = __o.orbital_types == self.orbital_types
+         return a * b * c
+ 
++    def remap_atomic_numbers(self, atomic_numbers):
++        """Map physical atomic numbers into this model's element vocabulary."""
++        atomic_numbers = atomic_numbers.to(torch.int64)
++        if atomic_numbers.numel() == 0:
++            return atomic_numbers
++        max_Z = int(atomic_numbers.max().item())
++        if max_Z >= len(self.Z_to_index):
++            missing = torch.unique(atomic_numbers[atomic_numbers >= len(self.Z_to_index)]).tolist()
++            raise ValueError(f'Inference contains elements absent from the trained vocabulary: {missing}')
++        mapped = self.Z_to_index[atomic_numbers]
++        if torch.any(mapped < 0):
++            missing = torch.unique(atomic_numbers[mapped < 0]).tolist()
++            raise ValueError(f'Inference contains elements absent from the trained vocabulary: {missing}')
++        return mapped
++
++    def assert_compatible_subset(self, other, check_spinful=True):
++        """Check that ``other`` uses a compatible subset of this basis table."""
++        if check_spinful and self.spinful != other.spinful:
++            raise ValueError(
++                f'Spin treatment differs between trained model ({self.spinful}) '
++                f'and evaluation data ({other.spinful})'
++            )
++        for Z, orbital_type in zip(other.index_to_Z.tolist(), other.orbital_types):
++            if Z >= len(self.Z_to_index) or self.Z_to_index[Z] < 0:
++                raise ValueError(f'Inference contains element Z={Z}, absent from the trained vocabulary')
++            model_orbital_type = self.orbital_types[int(self.Z_to_index[Z])]
++            if list(model_orbital_type) != list(orbital_type):
++                raise ValueError(
++                    f'Incompatible orbital basis for Z={Z}: model uses {model_orbital_type}, '
++                    f'evaluation data uses {orbital_type}'
++                )
++
+ 
+ class NetOutInfo:
+     
+@@ -129,6 +169,32 @@ class DeepHE3Kernel:
+         
+         self.train_utils = None
+         self.train_info = None
++        self.distributed = False
++        self.rank = 0
++        self.world_size = 1
++
++    @property
++    def is_rank0(self):
++        return self.rank == 0
++
++    def setup_distributed(self, config):
++        """Enable DDP when launched through ``torchrun``/``srun`` env vars."""
++        self.world_size = int(os.environ.get('WORLD_SIZE', '1'))
++        self.rank = int(os.environ.get('RANK', '0'))
++        self.distributed = self.world_size > 1
++        if not self.distributed:
++            return
++        local_rank = int(os.environ['LOCAL_RANK'])
++        torch.cuda.set_device(local_rank)
++        config.device = torch.device(f'cuda:{local_rank}')
++        dist.init_process_group(backend='nccl', init_method='env://')
++        shared_save_dir = [config.save_dir if self.is_rank0 else None]
++        dist.broadcast_object_list(shared_save_dir, src=0)
++        config.save_dir = shared_save_dir[0]
++
++    def barrier(self):
++        if self.distributed:
++            dist.barrier()
+         
+     def load_config(self, train_config_path=None, eval_config_path=None):
+         if train_config_path is not None:
+@@ -152,11 +218,22 @@ class DeepHE3Kernel:
+         self.load_config(train_config_path=train_config)
+         
+         config = self.train_config
++        self.setup_distributed(config)
+ 
+         # = record output =
+-        os.makedirs(config.save_dir)
+-        sys.stdout = Logger(os.path.join(config.save_dir, "result.txt"))
+-        sys.stderr = Logger(os.path.join(config.save_dir, "stderr.txt"))
++        if self.is_rank0:
++            os.makedirs(config.save_dir)
++            sys.stdout = Logger(os.path.join(config.save_dir, "result.txt"))
++            sys.stderr = Logger(os.path.join(config.save_dir, "stderr.txt"))
++            metrics_path = os.path.join(config.save_dir, 'metrics.csv')
++            with open(metrics_path, 'w', newline='') as metrics_file:
++                csv.DictWriter(
++                    metrics_file,
++                    fieldnames=METRICS_FIELDS,
++                ).writeheader()
++                metrics_file.flush()
++                os.fsync(metrics_file.fileno())
++        self.barrier()
+ 
+         print('\n------- DeepH-E3 model training begins -------')
+         print(f'Output will be stored under: {config.save_dir}')
+@@ -170,14 +247,16 @@ class DeepHE3Kernel:
+         torch.set_default_dtype(config.torch_dtype)
+ 
+         # = save DeepH-E3 script =
+-        self.save_script()
+-        print('Saved DeepH-E3 source code to output dir')
++        if self.is_rank0:
++            self.save_script()
++            print('Saved DeepH-E3 source code to output dir')
++        self.barrier()
+         
+         # = prepare dataset =
+         print('\n------- Preparation of training data -------')
+         dataset = self.get_graph(config)
+ 
+-        self.config_set_target(verbose=os.path.join(config.save_dir, 'targets.txt'))
++        self.config_set_target(verbose=os.path.join(config.save_dir, 'targets.txt') if self.is_rank0 else None)
+         
+         # set dataset mask
+         dataset.set_mask(config.target_blocks, convert_to_net=config.convert_net_out)
+@@ -192,7 +271,9 @@ class DeepHE3Kernel:
+             print('Building model from checkpoint')
+             net : Net = self.load_model(os.path.join(dirname(config.checkpoint_dir), 'src'), device=config.device)
+         else:
+-            self.save_model(os.path.join(config.save_dir, 'src'))
++            if self.is_rank0:
++                self.save_model(os.path.join(config.save_dir, 'src'))
++            self.barrier()
+             net : Net = self.load_model(os.path.join(config.save_dir, 'src'), device=config.device)
+         model_parameters = filter(lambda p: p.requires_grad, net.parameters())
+         params = sum([np.prod(p.size()) for p in model_parameters])
+@@ -202,8 +283,19 @@ class DeepHE3Kernel:
+         self.register_constructor(device=config.device)
+         print('Output constructer associated to net.')
+ 
+-        print()
+-        print(net)
++        if self.distributed:
++            # With the full heterogeneous corpus, a given graph can bypass
++            # conditional tensor-product paths.  Those parameters correctly
++            # receive no gradient for that step, so DDP must detect them.
++            net = DistributedDataParallel(
++                net, device_ids=[config.device.index], output_device=config.device.index,
++                find_unused_parameters=True,
++            )
++            self.net = net
++
++        if self.is_rank0:
++            print()
++            print(net)
+         # net.analyze_tp(os.path.join(config.save_dir, 'analyze_tp'))
+         
+         print('\n------- Preparation for training -------')
+@@ -216,10 +308,11 @@ class DeepHE3Kernel:
+         criterion = MaskMSELoss()
+         print('Loss type: MSE over all matrix elements')
+         # = tensorboard =
+-        tb_writer = SummaryWriter(os.path.join(config.save_dir, 'tensorboard'))
+-        print('Tensorboard recorder initialized')
++        tb_writer = SummaryWriter(os.path.join(config.save_dir, 'tensorboard')) if self.is_rank0 else None
++        if self.is_rank0:
++            print('Tensorboard recorder initialized')
+         # = LR scheduler =
+-        scheduler = RevertDecayLR(net, optimizer, config.save_dir, config.revert_decay_patience, config.revert_decay_rate, config.scheduler_type, config.scheduler_params)
++        scheduler = RevertDecayLR(net.module if self.distributed else net, optimizer, config.save_dir, config.revert_decay_patience, config.revert_decay_rate, config.scheduler_type, config.scheduler_params)
+         if config.scheduler_type == 1:
+             print('Using pytorch scheduler ReduceLROnPlateau')
+         elif config.scheduler_type == 2:
+@@ -229,7 +322,7 @@ class DeepHE3Kernel:
+         if config.checkpoint_dir:
+             print(f'Loading from checkpoint at {config.checkpoint_dir}')
+             checkpoint = torch.load(config.checkpoint_dir, map_location='cpu')
+-            net.load_state_dict(checkpoint['state_dict'])
++            (net.module if self.distributed else net).load_state_dict(checkpoint['state_dict'])
+             if config.use_new_hypp:
+                 epoch = checkpoint['epoch']
+                 scheduler.next_epoch = epoch + 1
+@@ -266,7 +359,13 @@ class DeepHE3Kernel:
+             while epoch < config.num_epoch and learning_rate > config.min_lr:
+                 
+                 # = train =
+-                train_losses, _ = self.get_loss(train_loader, is_train=True)
++                if self.distributed and isinstance(train_loader.sampler, DistributedSampler):
++                    train_loader.sampler.set_epoch(epoch)
++                train_losses, _ = self.get_loss(
++                    train_loader, is_train=True, epoch=epoch,
++                    global_step_start=global_step, begin_time=begin_time,
++                )
++                global_step += len(train_loader)
+                 
+                 with torch.no_grad():
+                     # = val =
+@@ -290,43 +389,65 @@ class DeepHE3Kernel:
+                                                       val_loss_list=val_loss_list,
+                                                       extra_val=extra_val_losses,
+                                                       extra_val_list=extra_loss_record_list)
+-                self.record_train()
++                if self.is_rank0:
++                    self.record_train()
+                 
+-                if val_losses.avg < best_loss:
++                if self.is_rank0 and val_losses.avg < best_loss:
+                     best_loss = val_losses.avg
+                 
+                 # = save model, revert, etc. =
+-                scheduler.step(val_losses.avg)
++                if self.is_rank0:
++                    scheduler.step(val_losses.avg)
++                if self.distributed:
++                    state = torch.tensor([best_loss, float(scheduler.next_epoch)], device=config.device)
++                    dist.broadcast(state, src=0)
++                    best_loss, epoch = state[0].item(), int(state[1].item())
++                    scheduler.next_epoch = epoch
++                    # Scheduler updates only happen on rank 0.  Keep the
++                    # optimizer state (at least its current LR) identical.
++                    lr_state = torch.tensor([optimizer.param_groups[0]['lr']], device=config.device)
++                    dist.broadcast(lr_state, src=0)
++                    for parameter_group in optimizer.param_groups:
++                        parameter_group['lr'] = lr_state.item()
++                    # Scheduler may restore the best model; synchronize it.
++                    for parameter in net.module.parameters():
++                        dist.broadcast(parameter.data, src=0)
+                 
+                 epoch_begin_time = time.time()
+-                epoch = scheduler.next_epoch
+-                global_step += 1
++                if not self.distributed:
++                    epoch = scheduler.next_epoch
+                 
+         except KeyboardInterrupt:
+             print('\nKeyboardInterrupt')
+ 
+         print('\nTraining finished.')
+ 
+-        print('\n------- Testing network on test set -------')
+-        checkpoint = torch.load(os.path.join(config.save_dir, 'best_model.pkl'), map_location=config.device)
+-        self.net.load_state_dict(checkpoint['state_dict'])
+-        print(f'Using best model at epoch {checkpoint["epoch"]} with val_loss {checkpoint["val_loss"]}')
+-        print(f'Testing...')
+-        test_begin = time.time()
+-        test_h5 = os.path.join(self.train_config.save_dir, 'test_result.h5')
+-        if os.path.isfile(test_h5):
+-            print(f'Warning: file already exists and will be replaced: {test_h5}')
+-            os.remove(test_h5)
+-        with torch.no_grad():
+-            test_losses, test_loss_list = self.get_loss(test_loader, save_h5=True)
+-        print(f'Test finished, cost {time.time() - test_begin:.2f}s.')
+-        print(f'Test loss: {test_losses.avg:.4e}')
+-        print('Test results saved to "test_result.h5". It can be analyzed using "deephe3-analyze.py".')
+-        with open(os.path.join(config.save_dir, 'test_report.txt'), 'w') as f:
+-            print(f'Test loss: {test_losses.avg:.4e}\n', file=f)
+-            if len(self.net_out_info.js) > 1:
+-                self.write_report(test_loss_list, file=f)
+-        print('Test report written to: "test_report.txt".')
++        self.barrier()
++        if self.is_rank0:
++            print('\n------- Testing network on test set -------')
++            checkpoint = torch.load(os.path.join(config.save_dir, 'best_model.pkl'), map_location=config.device)
++            (self.net.module if self.distributed else self.net).load_state_dict(checkpoint['state_dict'])
++            print(f'Using best model at epoch {checkpoint["epoch"]} with val_loss {checkpoint["val_loss"]}')
++            print(f'Testing...')
++            test_begin = time.time()
++            test_h5 = os.path.join(self.train_config.save_dir, 'test_result.h5')
++            if os.path.isfile(test_h5):
++                print(f'Warning: file already exists and will be replaced: {test_h5}')
++                os.remove(test_h5)
++            with torch.no_grad():
++                test_losses, test_loss_list = self.get_loss(test_loader, save_h5=True)
++            print(f'Test finished, cost {time.time() - test_begin:.2f}s.')
++        self.barrier()
++        if self.distributed:
++            dist.destroy_process_group()
++        if self.is_rank0:
++            print(f'Test loss: {test_losses.avg:.4e}')
++            print('Test results saved to "test_result.h5". It can be analyzed using "deephe3-analyze.py".')
++            with open(os.path.join(config.save_dir, 'test_report.txt'), 'w') as f:
++                print(f'Test loss: {test_losses.avg:.4e}\n', file=f)
++                if len(self.net_out_info.js) > 1:
++                    self.write_report(test_loss_list, file=f)
++            print('Test report written to: "test_report.txt".')
+         
+     def eval(self, config, debug=False):
+         self.load_config(eval_config_path=config)
+@@ -336,6 +457,11 @@ class DeepHE3Kernel:
+         
+         print('\n------- Preparation of graph data for evaluation -------')
+         dataset = self.get_graph(eval_config, inference=eval_config.inference)
++        # A graph cache stores element indices local to its own data.  Retain
++        # physical atomic numbers so every ensemble member can remap them to
++        # its trained (global) vocabulary below.
++        evaluation_dataset_info = DatasetInfo.from_dataset(dataset)
++        evaluation_atomic_numbers = evaluation_dataset_info.index_to_Z[dataset.data.x.clone()]
+         collate = Collater() # todo: multiple data
+         
+         H_pred_list = []
+@@ -357,15 +483,30 @@ class DeepHE3Kernel:
+         for index_model, model_path in enumerate(model_path_list):
+             print(f'\nLoading model {index_model}:')
+             self.load_config(train_config_path=os.path.join(model_path, 'src/train.ini'))
++            trained_net_out_info = NetOutInfo.from_json(os.path.join(model_path, 'src'))
++            trained_dataset_info = trained_net_out_info.dataset_info
++            trained_dataset_info.assert_compatible_subset(
++                evaluation_dataset_info, check_spinful=not eval_config.inference
++            )
++            dataset.data.x = trained_dataset_info.remap_atomic_numbers(evaluation_atomic_numbers)
++            # set_mask and reconstruction must use the model's canonical AO
++            # table, even when evaluation contains only a subset of elements.
++            dataset.info = dict(
++                spinful=trained_dataset_info.spinful,
++                index_to_Z=trained_dataset_info.index_to_Z,
++                Z_to_index=trained_dataset_info.Z_to_index,
++                orbital_types=trained_dataset_info.orbital_types,
++            )
++            self.dataset_info = trained_dataset_info
+             if eval_config.inference:
+                 # If inference=True, then info.json might not be present in processed_data.
+                 # Then spinful should come from network, not from dataset.
+-                net_out_info = NetOutInfo.from_json(os.path.join(model_path, 'src'))
+-                if self.dataset_info.spinful != net_out_info.dataset_info.spinful:
+-                    print(f'WARNING: Dataset spinful={self.dataset_info.spinful} but network spinful={net_out_info.dataset_info.spinful}. Overwritting dataset spinful with network value.')
++                if evaluation_dataset_info.spinful != trained_dataset_info.spinful:
++                    print(f'WARNING: Dataset spinful={evaluation_dataset_info.spinful} but network spinful={trained_dataset_info.spinful}. Overwritting dataset spinful with network value.')
+                     print(f'         This might be caused by not providing info.json in processed data folder.')
+                     print(f'         If you see this message, please replace info.json in processed data folder with the one written in output_dir.')
+-                    self.dataset_info.spinful = net_out_info.dataset_info.spinful
++                    # The model metadata is already installed above.  This
++                    # branch remains a diagnostic for overlap-only inference.
+             self.config_set_target()
+             if not eval_config.inference:
+                 dataset.set_mask(self.train_config.target_blocks, del_Aij=False, convert_to_net=self.train_config.convert_net_out)
+@@ -453,19 +594,30 @@ class DeepHE3Kernel:
+                 cmd = f'python {process_data_py} --input_dir {config.dft_data_dir} --output_dir {config.processed_data_dir} --simpout' + (' --olp' if config.get_olp else '')
+                 return_code = os.system(cmd)
+                 assert return_code == 0, f'Error occured in executing command: "{cmd}"'
+-            print('\nProcessing graph data...')
+-            dataset = AijData(raw_data_dir=config.processed_data_dir,
+-                              graph_dir=config.save_graph_dir,
+-                              target=config.target_data,
+-                              dataset_name=config.dataset_name,
+-                              multiprocessing=False,
+-                              radius=-1,
+-                              max_num_nbr=0,
+-                              edge_Aij=True,
+-                              inference=inference,
+-                              only_ij=False,
+-                              default_dtype_torch=torch.get_default_dtype(),
+-                              load_graph=not process_only) 
++            if config.split_dir:
++                print('\nPreparing lazy graph dataset from fixed split lists...')
++                dataset = LazyAijData(
++                    raw_data_dir=config.processed_data_dir,
++                    split_dir=config.split_dir,
++                    target=config.target_data,
++                    radius=-1, max_num_nbr=0, edge_Aij=True,
++                    default_dtype_torch=torch.get_default_dtype(),
++                    inference=inference, only_ij=False,
++                )
++            else:
++                print('\nProcessing graph data...')
++                dataset = AijData(raw_data_dir=config.processed_data_dir,
++                                  graph_dir=config.save_graph_dir,
++                                  target=config.target_data,
++                                  dataset_name=config.dataset_name,
++                                  multiprocessing=False,
++                                  radius=-1,
++                                  max_num_nbr=0,
++                                  edge_Aij=True,
++                                  inference=inference,
++                                  only_ij=False,
++                                  default_dtype_torch=torch.get_default_dtype(),
++                                  load_graph=not process_only)
+         
+         self.dataset = dataset
+         if not process_only:
+@@ -612,11 +764,14 @@ class DeepHE3Kernel:
+             print(f'model {index_model}:', model_path)
+         return model_path_list
+     
+-    def get_loss(self, loader, is_train=False, save_h5=False):
++    def get_loss(self, loader, is_train=False, save_h5=False, epoch=None,
++                 global_step_start=None, begin_time=None):
+         # with torch.no_grad():
+         #     net.eval()
+         assert self.net is not None
+-        net = self.net
++        # Rank-0-only HDF5 export must not enter DDP.forward(), because the
++        # other ranks have already reached the surrounding barrier.
++        net = self.net.module if self.distributed and save_h5 else self.net
+         assert self.train_config is not None
+         config = self.train_config
+         assert self.net_out_info is not None
+@@ -630,6 +785,7 @@ class DeepHE3Kernel:
+             net.eval()
+         
+         losses = LossRecord()
++        step_losses = LossRecord() if is_train and global_step_start is not None else None
+         loss_list = None
+         if len(self.net_out_info.js) > 1 and not is_train:
+             loss_list = [LossRecord() for _ in range(len(self.net_out_info.js))]
+@@ -637,7 +793,7 @@ class DeepHE3Kernel:
+         if save_h5:
+             h5_fp = h5py.File(os.path.join(self.train_config.save_dir, 'test_result.h5'), 'w')
+ 
+-        for batch in loader:
++        for batch_index, batch in enumerate(loader, start=1):
+             # get predicted H
+             output, output_edge = net(batch.to(device=config.device))
+             if config.convert_net_out:
+@@ -657,6 +813,14 @@ class DeepHE3Kernel:
+             # detailed loss on each target
+             with torch.no_grad():
+                 losses.update(loss.item(), batch.num_edges)
++                if step_losses is not None:
++                    step_losses.update(loss.item(), batch.num_edges)
++
++                    current_step = global_step_start + batch_index
++                    if current_step % config.log_interval_steps == 0:
++                        self._flush_step_metrics(
++                            step_losses, epoch, current_step, begin_time,
++                        )
+                 
+                 if len(self.net_out_info.js) > 1 and not is_train:
+                     for i in range(len(self.net_out_info.js)):
+@@ -678,8 +842,49 @@ class DeepHE3Kernel:
+                 
+         if save_h5:
+             h5_fp.close()
++
++        # All ranks must take part in the same reductions.  During DDP
++        # validation non-zero ranks intentionally own empty subsets, while
++        # rank 0 owns the complete validation split.
++        if step_losses is not None and step_losses.count:
++            # Keep the trailing partial window visible rather than waiting for
++            # the next interval (important when an epoch is interrupted).
++            current_step = global_step_start + len(loader)
++            if current_step % config.log_interval_steps != 0:
++                self._flush_step_metrics(step_losses, epoch, current_step, begin_time)
++
++        if self.distributed and not save_h5:
++            self._reduce_loss_record(losses, config.device)
++            if loss_list is not None:
++                for record in loss_list:
++                    self._reduce_loss_record(record, config.device)
+         
+         return losses, loss_list
++
++    def _flush_step_metrics(self, losses, epoch, global_step, begin_time):
++        """All-rank reduction and rank-0 CSV write for a rolling train window."""
++        if self.distributed:
++            self._reduce_loss_record(losses, self.train_config.device)
++        if self.is_rank0:
++            self._write_metrics_row({
++                'epoch': epoch,
++                'global_step': global_step,
++                'lr': self.train_utils.optimizer.param_groups[0]['lr'],
++                'total_time_s': time.time() - begin_time if begin_time else '',
++                'epoch_time_s': '',
++                'train_loss': losses.avg,
++                'val_loss': '',
++                'best_loss': '',
++            })
++        losses.reset()
++
++    def _reduce_loss_record(self, record, device):
++        """All-reduce a ``LossRecord`` represented by its sum and count."""
++        values = torch.tensor([record.sum, float(record.count)], dtype=torch.float64, device=device)
++        dist.all_reduce(values, op=dist.ReduceOp.SUM)
++        record.sum = values[0].item()
++        record.count = int(values[1].item())
++        record.avg = record.sum / record.count if record.count else 0.0
+     
+     def save_test_result(self, batch, H_pred, h5_fp):
+         assert batch.num_graphs == 1
+@@ -804,6 +1009,43 @@ class DeepHE3Kernel:
+         config = self.train_config
+         dataset = self.dataset
+         
++        if hasattr(dataset, 'split_indices'):
++            train_indices = dataset.split_indices['train']
++            val_indices = dataset.split_indices['val']
++            test_indices = dataset.split_indices['test']
++            print(f'size of train set: {len(train_indices)} (fixed split)')
++            print(f'size of val set: {len(val_indices)} (fixed split)')
++            print(f'size of test set: {len(test_indices)} (fixed split)')
++            train_dataset = Subset(dataset, train_indices)
++            if self.distributed:
++                train_sampler = DistributedSampler(
++                    train_dataset, num_replicas=self.world_size, rank=self.rank,
++                    shuffle=True, drop_last=False,
++                )
++                # DDP forward includes collectives in evaluation mode, so all
++                # ranks participate in validation. Loss records are reduced
++                # after the local validation loops finish.
++                val_dataset = Subset(dataset, val_indices)
++                val_sampler = DistributedSampler(
++                    val_dataset, num_replicas=self.world_size, rank=self.rank,
++                    shuffle=False, drop_last=False,
++                )
++                # Test HDF5 export is rank-0 only and uses net.module.
++                test_dataset = Subset(dataset, test_indices if self.is_rank0 else [])
++            else:
++                train_sampler = SubsetRandomSampler(range(len(train_dataset)))
++                val_dataset = Subset(dataset, val_indices)
++                val_sampler = None
++                test_dataset = Subset(dataset, test_indices)
++            return (
++                DataLoader(train_dataset, batch_size=config.batch_size, shuffle=False,
++                           sampler=train_sampler, collate_fn=Collater()),
++                DataLoader(val_dataset, batch_size=config.batch_size, shuffle=False,
++                           sampler=val_sampler, collate_fn=Collater()),
++                None,
++                DataLoader(test_dataset, batch_size=1, shuffle=False, collate_fn=Collater()),
++            )
++
+         indices = list(range(len(dataset)))
+ 
+         if config.extra_val:
+@@ -902,6 +1144,21 @@ class DeepHE3Kernel:
+                         out_info += ' \t|'
+                     i += 1
+         print(out_info)
++
++        # A simple, append-only epoch table makes DeepH-E3 directly usable by
++        # the shared loss monitor and survives independently of TensorBoard.
++        # Rank 0 alone calls this method, so no inter-process file locking is
++        # needed under DDP.
++        self._write_metrics_row({
++            'epoch': info.epoch,
++            'global_step': info.global_step,
++            'lr': info.lr,
++            'total_time_s': info.total_time,
++            'epoch_time_s': info.epoch_time,
++            'train_loss': '',
++            'val_loss': info.val_losses.avg,
++            'best_loss': min(info.best_loss, info.val_losses.avg),
++        })
+         
+         # = TENSORBOARD =
+         tb_writer = self.train_utils.tb_writer
+@@ -927,6 +1184,15 @@ class DeepHE3Kernel:
+                 print(out_info, end='\n\n', file=file)
+                 self.write_report(info.val_loss_list, file=file)
+                 file.close()
++
++    def _write_metrics_row(self, row):
++        """Append and flush one monitor row to the shared metrics CSV."""
++        metrics_path = os.path.join(self.train_config.save_dir, 'metrics.csv')
++        with open(metrics_path, 'a', newline='') as metrics_file:
++            writer = csv.DictWriter(metrics_file, fieldnames=METRICS_FIELDS)
++            writer.writerow(row)
++            metrics_file.flush()
++            os.fsync(metrics_file.fileno())
+             
+     def write_report(self, loss_list, file=sys.stdout):
+         target_loss_list = [(loss_list[i].avg, i) for i in range(len(loss_list))]
+@@ -955,4 +1221,4 @@ class DeepHE3Kernel:
+                 else:
+                     assert key_inv not in H_pred_list[index_stru].keys()
+                     H_dict_inv[key_inv] = hopping.T
+-            H_pred_list[index_stru].update(H_dict_inv)
+\ No newline at end of file
++            H_pred_list[index_stru].update(H_dict_inv)
+diff --git a/deephe3/model.py b/deephe3/model.py
+index 57425af..a993622 100755
+--- a/deephe3/model.py
++++ b/deephe3/model.py
+@@ -252,7 +252,10 @@ class EdgeUpdateBlock(nn.Module):
+         self.lin_post = Linear(irreps_in=self.conv.irreps_out, irreps_out=self.conv.irreps_out, biases=True)
+         
+         if use_sc:
+-            self.sc = FullyConnectedTensorProduct(irreps_in_edge, f'{num_species**2}x0e', self.conv.irreps_out)
++            # Keep the ordered (i, j) chemistry of an edge without allocating
++            # one scalar per element pair.  The old S^2 one-hot encoding is a
++            # bottleneck for a universal, many-element dataset.
++            self.sc = FullyConnectedTensorProduct(irreps_in_edge, f'{2 * num_species}x0e', self.conv.irreps_out)
+ 
+         if nonlin:
+             self.irreps_out = self.nonlin.irreps_out
+@@ -392,8 +395,11 @@ class Net(nn.Module):
+ 
+     def forward(self, data):
+         node_one_hot = F.one_hot(data.x, num_classes=self.num_species).type(torch.get_default_dtype())
+-        edge_one_hot = F.one_hot(self.num_species * data.x[data.edge_index[0]] + data.x[data.edge_index[1]],
+-                                 num_classes=self.num_species**2).type(torch.get_default_dtype()) # ! might not be good if dataset has many elements
++        # Ordered endpoint identities retain i/j direction while scaling as
++        # O(S), rather than the O(S^2) element-pair one-hot used originally.
++        edge_one_hot = torch.cat([
++            node_one_hot[data.edge_index[0]], node_one_hot[data.edge_index[1]]
++        ], dim=-1)
+         
+         node_fea = self.embedding(node_one_hot)
+ 
+@@ -447,4 +453,4 @@ class Net(nn.Module):
+             fig.clf()
+             fig, ax = eupd.conv.tp.visualize()
+             fig.savefig(os.path.join(path, f'edge_update_{index}.png'))
+-            fig.clf()
+\ No newline at end of file
++            fig.clf()
+diff --git a/deephe3/parse_configs.py b/deephe3/parse_configs.py
+index cc64a9f..393200a 100644
+--- a/deephe3/parse_configs.py
++++ b/deephe3/parse_configs.py
+@@ -11,17 +11,17 @@ from .utils import orbital_analysis, refine_post_node
+ 
+ class BaseConfig:
+     def __init__(self, config_file=None):
+-        
++
+         self._config = ConfigParser(inline_comment_prefixes=(';',))
+-        
++
+         if self.__class__ is __class__:
+             base_default = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default_configs/base_default.ini')
+             print(f'Getting config file from: {config_file}')
+             self.get_config(config_file, config_file_default=base_default)
+-            
++
+             self.get_basic_section()
+             self.get_data_section()
+-    
++
+     def get_config(self, config_file, config_file_default=''):
+         if config_file_default:
+             assert os.path.isfile(config_file_default)
+@@ -29,21 +29,22 @@ class BaseConfig:
+         assert os.path.isfile(config_file)
+         self.config_file = config_file
+         self._config.read(config_file)
+-    
++
+     def get_data_section(self):
+         self.graph_dir = self._config.get('data', 'graph_dir')
+ 
+         self.dft_data_dir = self._config.get('data', 'DFT_data_dir')
+         self.processed_data_dir = self._config.get('data', 'processed_data_dir')
+-        
++
+         self.save_graph_dir = self._config.get('data', 'save_graph_dir')
+         self.target_data = self._config.get('data', 'target_data')
+         self.dataset_name = self._config.get('data', 'dataset_name')
+-        
++        self.split_dir = self._config.get('data', 'split_dir')
++
+         self.get_olp = self._config.getboolean('data', 'get_overlap')
+-        
++
+         self.only_ij = False # todo
+-    
++
+     def set_dtype(self, dtype):
+         if dtype == 'float':
+             self.torch_dtype = torch.float32
+@@ -53,7 +54,7 @@ class BaseConfig:
+             self.np_dtype = np.float64
+         else:
+             raise NotImplementedError
+-    
++
+     def get_basic_section(self):
+         self.device = torch.device(self._config.get('basic', 'device'))
+         dtype = self._config.get('basic', 'dtype')
+@@ -66,31 +67,31 @@ class TrainConfig(BaseConfig):
+ 
+         print(f'Loading train config from: {config_file}')
+         self.get_config(config_file, config_file_default=train_default)
+-        
++
+         self.get_basic_section()
+         self.get_data_section()
+         self.get_train_section()
+-        
++
+         if self.use_new_hypp:
+             self.get_hypp_section()
+-        
++
+         if self.checkpoint_dir:
+             assert self.checkpoint_dir.endswith('.pkl'), 'checkpoint should point to model.pkl or best_model.pkl'
+             config1_path = os.path.join(os.path.dirname(self.checkpoint_dir), 'src/train.ini')
+             assert os.path.isfile(config1_path), 'cannot find train.ini under checkpoint dir'
+             print(f'Overwriting sections [hyperparameters], [target] and [network] using train config in checkpoint: {config1_path}')
+             self.get_config(config1_path, config_file_default=train_default)
+-        
++
+         # overwrite settings using those in config
+         if not self.use_new_hypp:
+             self.get_hypp_section()
+-        
++
+         self.get_target_section()
+         self.get_network_section()
+-        
++
+         self._target_set_flag = False
+         # set_target should be called once dataset has been prepared
+-        
++
+     def get_basic_section(self):
+         super().get_basic_section()
+         self.seed = self._config.getint('basic', 'seed')
+@@ -105,25 +106,27 @@ class TrainConfig(BaseConfig):
+         if additional_folder_name:
+             self.save_dir = self.save_dir + '_' + additional_folder_name
+         assert not os.path.exists(self.save_dir)
+-        
++
+     def get_train_section(self):
+         self.batch_size = self._config.getint('train', 'batch_size')
+         self.num_epoch = self._config.getint('train', 'num_epoch')
+-        
++        self.log_interval_steps = self._config.getint('train', 'log_interval_steps')
++        assert self.log_interval_steps > 0, 'log_interval_steps must be positive'
++
+         self.min_lr = self._config.getfloat('train', 'min_lr')
+-            
++
+         ev = self._config.get('train', 'extra_validation')
+         self.extra_val = eval(ev) if ev else []
+         self.extra_val_test_only = self._config.getboolean('train', 'extra_val_test_only')
+-        
++
+         self.train_ratio = self._config.getfloat('train', 'train_ratio')
+         self.val_ratio = self._config.getfloat('train', 'val_ratio')
+         self.test_ratio = self._config.getfloat('train', 'test_ratio')
+-        
++
+         self.train_size = self._config.getint('train', 'train_size')
+         self.val_size = self._config.getint('train', 'val_size')
+         self.test_size = self._config.getint('train', 'test_size')
+-    
++
+     def get_hypp_section(self):
+         self.lr = self._config.getfloat('hyperparameters', 'learning_rate')
+         self.adam_betas = eval(self._config.get('hyperparameters', 'Adam_betas'))
+@@ -135,10 +138,10 @@ class TrainConfig(BaseConfig):
+             self.scheduler_params = eval(ts)
+         else:
+             self.scheduler_params = dict()
+-        
++
+         self.revert_decay_patience = self._config.getint('hyperparameters', 'revert_decay_patience')
+         self.revert_decay_rate = self._config.getfloat('hyperparameters', 'revert_decay_rate')
+-        
++
+     def get_target_section(self):
+         # target
+         self.target = self._config.get('target', 'target')
+@@ -152,14 +155,14 @@ class TrainConfig(BaseConfig):
+         self.element_pairs = eval(sep) if sep else None
+         self.convert_net_out = self._config.getboolean('target', 'convert_net_out')
+         assert not self.convert_net_out
+-    
++
+     def get_network_section(self):
+         # network
+         self.cutoff_radius = self._config.getfloat('network', 'cutoff_radius')
+         self.only_ij = self._config.getboolean('network', 'only_ij')
+         assert not self.only_ij
+         self.no_parity = self._config.getboolean('network', 'ignore_parity')
+-        
++
+         sh_lmax = self._config.get('network', 'spherical_harmonics_lmax')
+         sbf_irreps = self._config.get('network', 'spherical_basis_irreps')
+         if sh_lmax:
+@@ -171,7 +174,7 @@ class TrainConfig(BaseConfig):
+             assert sbf_irreps, 'at least one of spherical_harmonics_lmax and spherical_basis_irreps should be provided'
+             self.irreps_sh = Irreps(sbf_irreps)
+             self.use_sbf = True
+-        
++
+         irreps_mid = self._config.get('network', 'irreps_mid')
+         if irreps_mid:
+             self.irreps_mid_node = irreps_mid
+@@ -184,34 +187,34 @@ class TrainConfig(BaseConfig):
+         if self.target in ['hamiltonian']:
+             self.irreps_out_node = '1x0e'
+         self.num_blocks = self._config.getint('network', 'num_blocks')
+-        
++
+         # ! post edge
+         for name in ['irreps_embed_node', 'irreps_edge_init', 'irreps_mid_node', 'irreps_out_node', 'irreps_mid_edge']:
+             irreps = self._config.get('network', name)
+             if irreps:
+                 delattr(self, name)
+                 setattr(self, name, irreps)
+-        
++
+         self._net_out_irreps = self._config.get('network', 'out_irreps')
+         self._irreps_post_edge = self._config.get('network', 'irreps_post_edge')
+-    
++
+     def set_target(self, orbital_types, index_to_Z, spinful, output_file):
+         atom_orbitals = {}
+         for Z, orbital_type in zip(index_to_Z, orbital_types):
+             atom_orbitals[str(Z.item())] = orbital_type
+-            
+-        target_blocks, net_out_irreps, irreps_post_edge = orbital_analysis(atom_orbitals, self.tbt0, spinful, targets=self._target_blocks, 
++
++        target_blocks, net_out_irreps, irreps_post_edge = orbital_analysis(atom_orbitals, self.tbt0, spinful, targets=self._target_blocks,
+                                                                            element_pairs=self.element_pairs, no_parity=self.no_parity, verbose=output_file)
+-        
++
+         self._target_blocks = target_blocks
+         if not self._net_out_irreps:
+             self._net_out_irreps = net_out_irreps
+         if not self._irreps_post_edge:
+             self._irreps_post_edge = irreps_post_edge
+-            
++
+         if self.convert_net_out:
+             self._net_out_irreps = Irreps(self._net_out_irreps).sort().irreps.simplify()
+-            
++
+         if spinful:
+             if_verbose = False
+             if output_file:
+@@ -222,24 +225,24 @@ class TrainConfig(BaseConfig):
+                                                       irreps_sh=self.irreps_sh,
+                                                       irreps_post_edge=self._irreps_post_edge,
+                                                       if_verbose=if_verbose)
+-            
++
+         self._target_set_flag = True
+-    
++
+     @property
+     def target_blocks(self):
+         assert self._target_set_flag
+         return self._target_blocks
+-    
++
+     @property
+     def net_out_irreps(self):
+         assert self._target_set_flag
+         return self._net_out_irreps
+-    
++
+     @property
+     def irreps_post_edge(self):
+         assert self._target_set_flag
+         return self._irreps_post_edge
+-    
++
+     @property
+     def irreps_post_node(self):
+         assert self._target_set_flag
+@@ -248,19 +251,19 @@ class TrainConfig(BaseConfig):
+             return ipn
+         else:
+             return self._irreps_post_node
+-    
+-            
++
++
+ class EvalConfig(BaseConfig):
+     def __init__(self, config_file):
+         super().__init__()
+         eval_default = (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default_configs/eval_default.ini'))
+-        
++
+         print(f'Loading evaluation config from: {config_file}')
+         self.get_config(config_file, config_file_default=eval_default)
+-        
++
+         self.get_basic_section()
+         self.get_data_section()
+-        
++
+     def get_basic_section(self):
+         # basic
+         self.model_dir = self._config.get('basic', 'trained_model_dir')
+@@ -271,4 +274,3 @@ class EvalConfig(BaseConfig):
+         self.inference = self._config.getboolean('basic', 'inference')
+         self.test_only = self._config.getboolean('basic', 'test_only')
+         if self.test_only: assert not self.inference
+-        
+\ No newline at end of file
+diff --git a/deephe3/utils.py b/deephe3/utils.py
+index 2ba3fbc..64591d4 100644
+--- a/deephe3/utils.py
++++ b/deephe3/utils.py
+@@ -67,6 +67,11 @@ class LossRecord:
+         self.count = 0
+ 
+     def update(self, val, num=1):
++        # A target block may be absent from a particular split of a
++        # mixed-composition dataset.  It contributes no samples and should not
++        # affect either the aggregate or the per-target average.
++        if num == 0:
++            return
+         self.last_val = val
+         self.sum += val * num
+         self.count += num
+@@ -266,14 +271,22 @@ class RevertDecayLR:
+             'scheduler_state_dict': self.state_dict(),
+         }
+         state.update(kwargs)
+-        torch.save(state, os.path.join(self.save_model_dir, 'model.pkl'))
++        # Write checkpoints atomically on the shared filesystem: an eviction
++        # or node failure cannot leave a partially-written model.pkl behind.
++        model_path = os.path.join(self.save_model_dir, 'model.pkl')
++        tmp_path = model_path + '.tmp'
++        torch.save(state, tmp_path)
++        os.replace(tmp_path, model_path)
+         if is_best:
+-            shutil.copyfile(os.path.join(self.save_model_dir, 'model.pkl'), 
+-                            os.path.join(self.save_model_dir, 'best_model.pkl'))
++            best_path = os.path.join(self.save_model_dir, 'best_model.pkl')
++            best_tmp_path = best_path + '.tmp'
++            shutil.copyfile(model_path, best_tmp_path)
++            os.replace(best_tmp_path, best_path)
+             
+ 
+ def process_targets(orbital_types, index_to_Z, targets): 
+-    Z_to_index = torch.full((100,), -1, dtype=torch.int64)
++    max_atomic_number = int(index_to_Z.max().item())
++    Z_to_index = torch.full((max_atomic_number + 1,), -1, dtype=torch.int64)
+     Z_to_index[index_to_Z] = torch.arange(len(index_to_Z))
+     
+     orbital_types = list(map(lambda x: np.array(x, dtype=np.int32), orbital_types))
+@@ -287,7 +300,12 @@ def process_targets(orbital_types, index_to_Z, targets):
+         out_js = None
+         equivariant_block = dict()
+         for N_M_str, block_indices in target.items():
+-            i, j = map(lambda x: Z_to_index[int(x)], N_M_str.split())
++            Z_i, Z_j = map(int, N_M_str.split())
++            if Z_i > max_atomic_number or Z_j > max_atomic_number:
++                raise ValueError(f'Target element pair {N_M_str} is absent from the dataset vocabulary')
++            i, j = int(Z_to_index[Z_i]), int(Z_to_index[Z_j])
++            if i < 0 or j < 0:
++                raise ValueError(f'Target element pair {N_M_str} is absent from the dataset vocabulary')
+             block_slice = [
+                 orbital_types_cumsum[i][block_indices[0]],
+                 orbital_types_cumsum[i][block_indices[0] + 1],
+@@ -516,4 +534,4 @@ def refine_post_node(irreps_post_node, irreps_mid_node, irreps_mid_edge, irreps_
+     if if_verbose and len(irreps_add) > 0:
+         print(f'Automatically adding irreps {irreps_add} to irreps_post_node to avoid this problem.')
+         
+-    return irreps_post_node + irreps_add
+\ No newline at end of file
++    return irreps_post_node + irreps_add

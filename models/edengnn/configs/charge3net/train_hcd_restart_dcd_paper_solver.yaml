@@ -1,0 +1,39 @@
+defaults:
+  - model: paper_edengnn_density
+  - data: mp_data
+  - _self_
+
+nnodes: 1
+nprocs: 4
+steps: 300000
+cube_dir:
+checkpoint_path:
+log_dir: ./results/edengnn/hcd_restart_dcd_paper_solver
+
+seed: 42
+cutoff: 4.0
+batch_size: 1
+lr: 0.001
+
+data:
+  data_root: /path/to/node-local/EdenGNN_hcd_restart_dcd/samples.txt
+  batch_size: ${batch_size}
+  train_workers: 4
+  val_workers: 2
+  pin_memory: false
+  train_probes: 2048
+  val_probes: 4096
+  test_probes: 4096
+  split_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/split.json
+  charge_norm_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/charge_norms.csv
+  grid_size_file:
+  max_grid_construction_size: 10000000
+  drop_last: true
+  distributed_val: true
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: false
+
+model:
+  optimizer:
+    lr: ${lr}

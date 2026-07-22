@@ -1,0 +1,58 @@
+# Charge3Net architecture trained on ABACUS restart difference charge density.
+#
+# Target:
+#   DCD = rho_converged_restart - rho_atomic_initial_restart
+#
+# This is the minimal Delta-SAED ablation against the existing
+# Charge3Net-HCD direct total-charge-density run.  The dataset is the
+# same pickle format used by Charge3Net, but each .pkl stores DCD in e/Ang^3.
+defaults:
+  - model: e3_density
+  - data: mp_data
+  - _self_
+
+nnodes: 1
+nprocs: 1
+steps: 200000
+checkpoint_path:
+cube_dir:
+log_dir: ${hydra:run.dir}
+
+seed: 42
+cutoff: 4.0
+batch_size: 8
+lr: 0.0005
+
+hydra:
+  job:
+    name: hcd_restart_dcd_e3
+  run:
+    dir: /path/to/ElectronicStateBench/runs/charge3net_hcd_restart_dcd_4gpu/${now:%Y%m%d_%H%M%S}
+
+data:
+  data_root: /path/to/node-local/EdenGNN_hcd_restart_dcd/samples_charge3net_order.txt
+  batch_size: ${batch_size}
+  train_workers: 4
+  val_workers: 2
+  pin_memory: true
+  train_probes: 500
+  val_probes: 1000
+  test_probes: 1000
+  split_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/charge3net_split_electrafi_blacklist.json
+  charge_norm_file: /path/to/node-local/EdenGNN_hcd_restart_dcd/charge_norms.csv
+  grid_size_file:
+  max_grid_construction_size: 10000000
+  distributed_val: true
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: false
+
+model:
+  criterion:
+    _target_: src.charge3net.models.loss.ElectronNormalizedDCDL1Loss
+  optimizer:
+    lr: ${lr}
+  lr_scheduler:
+    beta: 3000.0
+  model:
+    cutoff: ${cutoff}

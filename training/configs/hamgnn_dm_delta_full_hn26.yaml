@@ -1,0 +1,102 @@
+# Standalone HamGNN-DM-delta: predict D* - D1 and reconstruct D* = D1 + ΔD.
+# The package is vendored at third_party/hamgnn_dm_delta; it has no import-time
+# dependency on third_party/hamgnn2 or third_party/hamgnn_dm.
+
+setup:
+  GNN_Net: HamGNNpre
+  property: hamiltonian
+  stage: fit
+  num_gpus: 4
+  precision: 32
+  accelerator: ddp
+  resume: true
+  checkpoint_path: runs/hamgnn_dm_delta_full_hn29/checkpoints/last.ckpt
+  load_from_checkpoint: false
+  ddp_val_sync_every: 20
+
+dataset_params:
+  graph_data_path: /path/to/node-local/HCD_processed/full/hamgnn_dm_graph_fixed
+  pt_split_dir: /path/to/node-local/HCD_processed/full/hamgnn_dm_delta/splits_fixed
+  reference_sidecar_path: /path/to/node-local/HCD_processed/full/hamgnn_dm_delta/d1_sidecar_fixed_v2
+  reference_sidecar_strict: true
+  data_format: pt
+  batch_size: 1
+  num_workers: 2
+  preload: 0
+  train_ratio: 0.0
+  val_ratio: 0.0
+  test_ratio: 0.0
+  train_blacklist_path: training/configs/hamgnn_fixed_train_gt800MiB.txt
+  val_blacklist_path: training/configs/hamgnn_fixed_val_gt800MiB.txt
+  test_blacklist_path: training/configs/hamgnn_fixed_test_gt800MiB.txt
+
+representation_nets:
+  HamGNN_pre:
+    cutoff: 26.0
+    cutoff_func: cos
+    radius_type: openmx
+    edge_sh_normalization: component
+    edge_sh_normalize: true
+    irreps_edge_sh: 0e + 1o + 2e + 3o + 4e
+    irreps_node_features: 64x0e+64x0o+32x1o+16x1e+8x2o+16x2e+8x3o+8x3e
+    num_layers: 3
+    num_radial: 64
+    num_types: 120
+    rbf_func: bessel
+    set_features: true
+    radial_MLP: [64, 64]
+    use_corr_prod: false
+    correlation: 1
+    num_hidden_features: 16
+    use_kan: false
+    radius_scale: 1.01
+    build_internal_graph: false
+
+output_nets:
+  output_module: HamGNN_out
+  HamGNN_out:
+    ham_only: true
+    ham_type: abacus
+    nao_max: 40
+    # This is the residual switch: output is D1 + learned ΔD.
+    add_H0: true
+    symmetrize: true
+    calculate_band_energy: false
+    soc_switch: false
+    zero_point_shift: false
+    calculate_sparsity: false
+    basis_def_override_path: /path/to/node-local/HCD_processed/full/hamgnn_dm_graph_fixed/basis_def_override.json
+
+dm_constraints:
+  enabled: true
+  hermitian: 0.1
+  trace: 0.1
+  idempotency: 0.01
+  onsite: 1.0
+  onsite_diag: 10.0
+  nao_max: 40
+
+optim_params:
+  lr: 0.0001
+  gradient_clip_val: 1.0
+  max_epochs: 70
+  min_epochs: 5
+  stop_patience: 10
+
+losses_metrics:
+  losses:
+    - metric: mae
+      prediction: hamiltonian
+      target: hamiltonian
+      loss_weight: 1.0
+  metrics:
+    - metric: mae
+      prediction: hamiltonian
+      target: hamiltonian
+
+profiler_params:
+  train_dir: runs/hamgnn_dm_delta_full_hn26
+  checkpoint_dir: runs/hamgnn_dm_delta_full_hn26/checkpoints
+  save_top_k: 3
+  save_last: true
+  step_checkpoint_every_n_train_steps: 1000

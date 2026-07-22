@@ -1,0 +1,48 @@
+# ABACUS non-magnetic spin1 charge-density baseline for the Trinity-DFT pilot.
+defaults:
+  - model: e3_density
+  - data: mp_data
+  - _self_
+
+nnodes: 1
+nprocs: 1
+steps: 200000
+checkpoint_path:
+cube_dir:
+log_dir: ${hydra:run.dir}
+
+seed: 42
+cutoff: 4.0
+batch_size: 8
+lr: 0.001
+
+hydra:
+  job:
+    name: abacus_spin1_e3
+  run:
+    dir: /path/to/ElectronicStateBench/runs/charge3net_abacus_spin1/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+data:
+  data_root: /path/to/ElectronicStateBench/data/processed/charge3net_cube
+  batch_size: ${batch_size}
+  train_workers: 8
+  val_workers: 8
+  pin_memory: true
+  train_probes: 200
+  val_probes: 400
+  test_probes: 1000
+  split_file: /path/to/ElectronicStateBench/data/processed/charge3net_cube/split.json
+  grid_size_file: /path/to/ElectronicStateBench/data/processed/charge3net_cube/probe_counts.csv
+  max_grid_construction_size: 10000000
+  distributed_val: true
+  graph_constructor:
+    cutoff: ${cutoff}
+    disable_pbc: false
+
+model:
+  optimizer:
+    lr: ${lr}
+  lr_scheduler:
+    beta: 3000.0
+  model:
+    cutoff: ${cutoff}

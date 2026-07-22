@@ -1,0 +1,180 @@
+========================================================================
+HamGNN2 训练环境配置完成 / Training Environment Setup Complete
+========================================================================
+
+📊 数据统计 / Data Statistics:
+  - 训练集 (Train):      28,177 samples
+  - 验证集 (Validation):  2,000 samples
+  - 测试集 (Test):        2,000 samples
+  - 总计 (Total):        32,177 samples
+  - 数据格式 (Format):    .pt (PyTorch)
+
+✅ 完成的修改 / Completed Modifications:
+
+1. 代码扩展 (Code Extensions):
+   ✓ data/graph_data.py 
+     - 新增 PTGraphDataset 类
+     - 支持从 train.txt/val.txt/test.txt 加载 .pt 文件
+     - 自动检测并处理目录格式的数据
+
+2. 配置更新 (Configuration Updates):
+   ✓ config/config.yaml
+     - graph_data_path: ./dataset
+     - data_format: pt
+     - num_workers: 4
+     - preload: 0
+
+3. 训练脚本 (Training Scripts):
+   ✓ train.sh - 交互式训练脚本
+   ✓ submit_train.sh - SLURM 批处理脚本
+   ✓ check_setup.py - 环境检查脚本
+
+4. 文档 (Documentation):
+   ✓ TRAINING_GUIDE.md - 详细训练指南
+   ✓ QUICK_START.md - 快速开始文档
+   ✓ SETUP_SUMMARY.txt - 本摘要文件
+
+========================================================================
+🚀 开始训练 / Start Training
+========================================================================
+
+方法 1 - SLURM 批处理 (推荐用于长时间训练):
+  $ sbatch submit_train.sh
+
+方法 2 - 交互式训练:
+  $ conda activate hamnew
+  $ bash train.sh
+
+方法 3 - 直接运行:
+  $ conda activate hamnew
+  $ python main.py --config config/config.yaml
+
+========================================================================
+📝 关键配置参数 / Key Parameters
+========================================================================
+
+训练参数 (Training):
+  - 批次大小 (batch_size):    1
+  - 最大轮数 (max_epochs):     3000
+  - 学习率 (lr):               0.01
+  - 早停轮数 (stop_patience):  30
+  - GPU 数量 (num_gpus):       1
+
+数据加载 (Data Loading):
+  - 工作进程 (num_workers):    4
+  - 预加载 (preload):          0 (关闭)
+
+模型 (Model):
+  - 网络类型 (GNN_Net):        HamGNNpre
+  - 哈密顿类型 (ham_type):     openmx
+  - 最大轨道数 (nao_max):      19
+  - 精度 (precision):          32
+
+========================================================================
+📂 目录结构 / Directory Structure
+========================================================================
+
+HamGNN2/
+├── config/
+│   └── config.yaml              ← 训练配置
+├── dataset/
+│   ├── train.txt                ← 训练集文件列表 (28,177)
+│   ├── val.txt                  ← 验证集文件列表 (2,000)
+│   ├── test.txt                 ← 测试集文件列表 (2,000)
+│   └── *.pt                     ← 32,177 个数据文件
+├── data/
+│   └── graph_data.py            ← 数据加载 (已修改)
+├── logs/                        ← SLURM 日志输出目录
+├── main.py                      ← 主训练脚本
+├── train.sh                     ← 交互式训练
+├── submit_train.sh              ← SLURM 提交
+├── check_setup.py               ← 环境检查
+├── TRAINING_GUIDE.md            ← 详细文档
+├── QUICK_START.md               ← 快速开始
+└── SETUP_SUMMARY.txt            ← 本文件
+
+========================================================================
+🔍 监控训练 / Monitor Training
+========================================================================
+
+1. 查看 SLURM 作业状态:
+   $ squeue -u $USER
+
+2. 实时查看日志:
+   $ tail -f logs/train_*.log
+
+3. 使用 TensorBoard:
+   $ tensorboard --logdir=./
+   然后在浏览器访问 http://localhost:6006
+
+4. 检查模型检查点:
+   $ ls -lh checkpoints/
+
+========================================================================
+⚙️ 性能调优建议 / Performance Tuning Tips
+========================================================================
+
+如果训练太慢 (If training is slow):
+  - 增加 batch_size (如果内存允许)
+  - 增加 num_workers (4-8)
+  - 设置 preload > 0 预加载数据
+
+如果内存不足 (If out of memory):
+  - 减小 batch_size
+  - 减小 num_workers
+  - 设置 preload: 0
+  - 考虑使用 precision: 16 (半精度)
+
+如果过拟合 (If overfitting):
+  - 增加数据增强
+  - 减小 max_epochs
+  - 调整学习率
+
+如果欠拟合 (If underfitting):
+  - 增加 max_epochs
+  - 调整学习率
+  - 检查损失函数权重
+
+========================================================================
+📞 问题排查 / Troubleshooting
+========================================================================
+
+问题: "ModuleNotFoundError: No module named 'torch'"
+解决: 确保激活了 hamnew 环境
+  $ conda activate hamnew
+
+问题: "CUDA out of memory"
+解决: 减小 batch_size 或设置 precision: 16
+
+问题: "FileNotFoundError: *.pt"
+解决: 检查 graph_data_path 配置和数据文件路径
+  $ python check_setup.py
+
+问题: 训练速度慢
+解决: 增加 num_workers 和 batch_size
+
+========================================================================
+📧 下一步 / Next Steps
+========================================================================
+
+1. [可选] 运行环境检查:
+   $ conda activate hamnew
+   $ python check_setup.py
+
+2. 提交训练任务:
+   $ sbatch submit_train.sh
+
+3. 监控训练进度:
+   $ tail -f logs/train_*.log
+
+4. 查看训练曲线:
+   $ tensorboard --logdir=./
+
+========================================================================
+✨ 一切就绪！祝训练顺利！/ All set! Happy training!
+========================================================================
+
+详细信息请查看:
+  - 快速开始: QUICK_START.md
+  - 完整指南: TRAINING_GUIDE.md
+

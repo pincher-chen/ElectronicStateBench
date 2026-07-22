@@ -1,0 +1,589 @@
+diff --git a/model/ELECTRAFI.py b/model/ELECTRAFI.py
+index a29daad..f7666ab 100644
+--- a/model/ELECTRAFI.py
++++ b/model/ELECTRAFI.py
+@@ -26,6 +26,19 @@ import hashlib
+ 
+ logger = logging.getLogger(__file__)
+ 
++
++def _assert_finite_tensor(name: str, value: torch.Tensor, *, filename: str | None = None):
++    if torch.isfinite(value).all():
++        return
++    finite = torch.isfinite(value)
++    detail = (
++        f"{name} contains non-finite values "
++        f"finite={int(finite.sum().item())}/{value.numel()}"
++    )
++    if filename:
++        detail += f" file={filename}"
++    raise RuntimeError(detail)
++
+ # ==========================
+ # ELECTRAFI
+ # ==========================
+@@ -64,6 +77,14 @@ class ELECTRAFI(L.LightningModule):
+         self.ood_paths = {name: path for name, path in zip(config['ood_names'], config['ood_paths'])}
+         self.model_handler       = model_handler
+ 
++        # Periodic DDP rendezvous frequency during validation (in batches).
++        # Validation has no per-step gradient AllReduce, so per-rank skew (highly
++        # variable per-structure forward cost + optional CHGCAR writing) accumulates
++        # across the whole epoch and lands on the epoch-end collective -> NCCL
++        # watchdog timeout. A barrier every `val_sync_every` batches bounds it.
++        # 0 disables it; no-op on single-GPU runs. See docs/ddp_validation_timeout.md.
++        self.val_sync_every = int(config.get("val_sync_every", 20)) if isinstance(config, dict) else 20
++
+         self.precision = torch.float32
+ 
+         if self.config["data_split"] == "mpfull2025" or self.config["data_split"] == "mp_mixed":
+@@ -72,6 +93,9 @@ class ELECTRAFI(L.LightningModule):
+         elif self.config["data_split"] == "ECD":
+             from tools.atom_tools_ecd import VALENCE_OPTIONS, valence_dict
+             print("Using ECD valence options")
++        elif self.config["data_split"] == "hcd":
++            from tools.atom_tools_hcd import VALENCE_OPTIONS, valence_dict
++            print("Using HCD valence options")
+         elif self.config["data_split"] == "cubic":
+             from tools.atom_tools_cubic import VALENCE_OPTIONS, valence_dict
+             print("Using Cubic valence options")
+@@ -88,7 +112,23 @@ class ELECTRAFI(L.LightningModule):
+         backbone_cfg['use_pbc'] = self.config['pbc'] or self.config['wrap']
+         backbone_cfg['atom_embedding_size'] = config['master_units']
+         backbone_cfg['max_radius'] = self.cutoff
+-        self.backbone = EScAIPBackbone(**backbone_cfg)
++        # Backbone selection: default EScAIP; "hamgnn" swaps in the shared HamGNN
++        # backbone (SB-n control) while keeping the entire density head/loss intact.
++        backbone_type = backbone_cfg.pop("backbone_type", "escaip")
++        hamgnn_pre_cfg = backbone_cfg.pop("hamgnn_pre", None)
++        if backbone_type == "hamgnn":
++            from shared_backbone.hamgnn_density_backbone import HamGNNDensityBackbone
++            assert hamgnn_pre_cfg is not None, (
++                "backbone_type=hamgnn requires escaip_config.model.backbone.hamgnn_pre"
++            )
++            self.backbone = HamGNNDensityBackbone(
++                hamgnn_pre_cfg=hamgnn_pre_cfg,
++                gaus_per_electrons=self.gaus_per_electrons,
++                use_pbc=backbone_cfg.get("use_pbc", True),
++                max_radius=self.cutoff,
++            )
++        else:
++            self.backbone = EScAIPBackbone(**backbone_cfg)
+ 
+         self.wsm_network = nn.Sequential(
+             nn.Linear(self.gaus_per_electrons, self.gaus_per_electrons * 3),
+@@ -396,6 +436,7 @@ class ELECTRAFI(L.LightningModule):
+         # ------------------------------
+         t0 = self._now_sync()
+         cG_base = struc_from_gaussians_keops(self.pw, mu, Sigma, weights)
++        _assert_finite_tensor("cG_base before irfftn", cG_base)
+         rho_full = torch.fft.irfftn(cG_base, s=self.pw.real_shape, norm=self.pw_norm).real
+         t1 = self._now_sync()
+         grid_construction_seconds = t1 - t0
+@@ -586,9 +627,25 @@ class ELECTRAFI(L.LightningModule):
+             grid_dict=grid_dict, n_valence_electrons=n_val_elec,
+             sampled_points=sampled_points, training=True, volume=None
+         )
++        loss_is_finite = torch.isfinite(loss).all()
++        dens_error_is_finite = torch.isfinite(dens_error).all()
++        loss_finite_bool = bool(loss_is_finite.item())
++        dens_error_finite_bool = bool(dens_error_is_finite.item())
++        skip_threshold = float(self.config.get("skip_bad_train_batch_nmae", 0.0) or 0.0)
++        local_skip = (not loss_finite_bool) or (not dens_error_finite_bool)
++        if dens_error_finite_bool and skip_threshold > 0.0:
++            local_skip = local_skip or bool((dens_error.detach() > skip_threshold).item())
++
++        if torch.distributed.is_available() and torch.distributed.is_initialized():
++            skip_flag = torch.tensor(int(local_skip), device=self.device, dtype=torch.int32)
++            torch.distributed.all_reduce(skip_flag, op=torch.distributed.ReduceOp.MAX)
++            global_skip = bool(skip_flag.item())
++        else:
++            global_skip = local_skip
++
+         self._maybe_report_outlier(
+             split="train",
+-            err_scalar=float(dens_error.detach().cpu().item()),
++            err_scalar=float(dens_error.detach().cpu().item()) if dens_error_finite_bool else float("inf"),
+             filename=str(filename),
+             formula=struc.get_chemical_formula(),
+             struc=struc,
+@@ -597,8 +654,22 @@ class ELECTRAFI(L.LightningModule):
+             dv=dv,
+             ne_true_grid=Ne_true,  # = sum(density)*dv
+         )
+-        np_err = float(torch.round(1000 * dens_error.detach().cpu(),decimals=5) / 10.0)
++        np_err = float(torch.round(1000 * dens_error.detach().cpu(), decimals=5) / 10.0) if dens_error_finite_bool else float("inf")
+         self.log("Train Density Err %", np_err, on_step=True, on_epoch=True, prog_bar=True, logger=True, batch_size=1)
++        if global_skip:
++            if local_skip:
++                print(
++                    "[TRAIN] skipping bad batch before backward "
++                    f"epoch={self.current_epoch} step={self.global_step} "
++                    f"dens_error={float(dens_error.detach().cpu().item()) if dens_error_finite_bool else float('inf'):.6g} "
++                    f"threshold={skip_threshold:.6g} file={str(filename)!r}"
++                )
++            self.log("Skipped Train Batch", 1.0, on_step=True, on_epoch=True, prog_bar=False, logger=True, batch_size=1)
++            safe_loss = loss.detach() if loss_finite_bool else torch.zeros((), device=self.device, dtype=self.precision)
++            return {"loss": safe_loss}
++
++        _assert_finite_tensor("training loss", loss, filename=str(filename))
++        _assert_finite_tensor("training density error", dens_error, filename=str(filename))
+         if self.config.get("optimizer", "").lower() == "muon_mix":
+             # Grab the two optimizers in the same order you returned them
+             opt_muon, opt_adamw = self.optimizers()
+@@ -610,9 +681,10 @@ class ELECTRAFI(L.LightningModule):
+             # Backward
+             self.manual_backward(loss)
+ 
+-            # (Optional) gradient clipping using Lightning helper
+-            # self.clip_gradients(opt_muon, gradient_clip_val=1.0, gradient_clip_algorithm="norm")
+-            # self.clip_gradients(opt_adamw, gradient_clip_val=1.0, gradient_clip_algorithm="norm")
++            if self.config.get("clip_grad", False):
++                clip_val = float(self.config.get("gradient_clip_value", 1.0))
++                self.clip_gradients(opt_muon, gradient_clip_val=clip_val, gradient_clip_algorithm="norm")
++                self.clip_gradients(opt_adamw, gradient_clip_val=clip_val, gradient_clip_algorithm="norm")
+ 
+             # Step both
+             opt_muon.step()
+@@ -625,6 +697,39 @@ class ELECTRAFI(L.LightningModule):
+             return {"loss": loss}
+         return loss
+ 
++    def _val_rendezvous(self, batch_idx: int) -> None:
++        """Periodic DDP barrier during the validation loop.
++
++        Validation has no per-step gradient AllReduce to keep ranks in lockstep,
++        so per-rank skew (variable per-structure forward cost, occasional CHGCAR
++        writing/plotting, IO stalls) accumulates over the whole val epoch and
++        lands entirely on the single epoch-end collective, tripping the NCCL
++        watchdog. A lightweight barrier every ``self.val_sync_every`` batches
++        bounds the accumulated skew to one window.
++
++        Safe wrt deadlocks: the val DataLoader uses ``DistributedSampler(
++        drop_last=False)`` with ``batch_size=1``, which pads to an equal sample
++        count on every rank, so each rank issues the same number of barriers.
++        No-op when disabled, distributed is not initialised, or single-rank.
++        """
++        dist = torch.distributed
++        every = self.val_sync_every
++        if every <= 0:
++            return
++        if not (dist.is_available() and dist.is_initialized()):
++            return
++        if dist.get_world_size() <= 1:
++            return
++        if (batch_idx + 1) % every != 0:
++            return
++        try:
++            if dist.get_backend() == "nccl" and torch.cuda.is_available():
++                dist.barrier(device_ids=[torch.cuda.current_device()])
++            else:
++                dist.barrier()
++        except TypeError:
++            dist.barrier()
++
+     def validation_step(self, batch, batch_idx: int):
+         density, struc, n_elec, grid_dict, filename, pos_grid = batch[0]
+         struc, rot_meta = self._maybe_rotate_structure(struc, split="val", filename=str(filename))
+@@ -741,6 +846,9 @@ class ELECTRAFI(L.LightningModule):
+                 save_dir=self.config["gaus_pos_path_val"], base_name=vis_base,
+                 structure_error=float(density_error), dpi=180
+             )
++
++        # Periodic cross-rank rendezvous to cap accumulated validation skew.
++        self._val_rendezvous(batch_idx)
+         return loss
+ 
+     def test_step(self, batch, batch_idx: int):
+@@ -812,6 +920,9 @@ class ELECTRAFI(L.LightningModule):
+         if ood_name is not None:
+             save = True
+             create_viz = False
++        elif self.config.get("force_write_test_cd", False):
++            save = True
++            create_viz = False
+         elif self.config['construct_test_cd'] and batch_idx % self.config["visualize_every"] == 0:
+             save = True
+             create_viz = True
+@@ -1193,7 +1304,21 @@ class ELECTRAFI(L.LightningModule):
+         return Batch.from_data_list([data])
+ 
+     def slice(self, tensor, n_multiples):
+-        return torch.cat([tensor[i, torch.arange(tensor.size(1))[:num]] for i, num in enumerate(n_multiples)])
++        n_multiples = torch.as_tensor(n_multiples, device=tensor.device, dtype=torch.long)
++        width = tensor.size(1)
++        chunks = []
++        for i, num in enumerate(n_multiples.tolist()):
++            row = tensor[i]
++            if num <= width:
++                chunks.append(row[:num])
++                continue
++
++            repeats, remainder = divmod(num, width)
++            row_chunks = [row] * repeats
++            if remainder:
++                row_chunks.append(row[:remainder])
++            chunks.append(torch.cat(row_chunks, dim=0))
++        return torch.cat(chunks, dim=0)
+ 
+     @torch.no_grad()
+     def _sample_modes(self, frac: float) -> torch.Tensor:
+diff --git a/model/escaip/custom_types.py b/model/escaip/custom_types.py
+index 7ed0fb5..3fdd2b9 100644
+--- a/model/escaip/custom_types.py
++++ b/model/escaip/custom_types.py
+@@ -1,3 +1,5 @@
++from __future__ import annotations
++
+ import dataclasses
+ import torch
+ 
+@@ -51,4 +53,3 @@ def flatten_graph_attention_data_with_spec(data, spec):
+             flat_data.extend(field_value.tree_flatten())
+     return tuple(flat_data)
+ 
+-
+diff --git a/model/escaip/utils/data_preprocess.py b/model/escaip/utils/data_preprocess.py
+index 00e2fb7..4769c1f 100644
+--- a/model/escaip/utils/data_preprocess.py
++++ b/model/escaip/utils/data_preprocess.py
+@@ -63,10 +63,43 @@ def data_preprocess(
+     # generate graph
+     graph = generate_graph_fn(data)
+ 
++    # Defensive cap on neighbors per receiver node. Some graph generators can
++    # emit a node with more than max_neighbors edges (e.g. many tie-distance
++    # neighbors under PBC with a large cutoff). That later overflows the scatter
++    # index in convert_neighbor_list and triggers a CUDA device-side assert
++    # ("index out of bounds"). Keep the closest max_neighbors edges per node.
++    _g_ei = graph.edge_index
++    _g_ed = graph.edge_distance
++    _g_edv = graph.edge_distance_vec
++    _max_nbr = molecular_graph_cfg.max_neighbors
++    _dst = _g_ei[1]
++    _counts = torch.bincount(_dst, minlength=data.num_nodes)
++    if _counts.numel() > 0 and int(_counts.max()) > _max_nbr:
++        _cmax = int(_counts.max())
++        _order_d = torch.argsort(_g_ed)
++        _order = _order_d[torch.argsort(_dst[_order_d], stable=True)]
++        _edges_before = torch.cumsum(
++            torch.cat([_counts.new_zeros(1), _counts[:-1]]), dim=0
++        )
++        _intra_rank = (
++            torch.arange(_dst.shape[0], device=_dst.device)
++            - _edges_before[_dst[_order]]
++        )
++        _keep = _order[_intra_rank < _max_nbr].sort().values
++        print(
++            f"[EScAIP] capped neighbors: max_count={_cmax} > max_neighbors="
++            f"{_max_nbr}; dropped {_dst.shape[0] - int(_keep.shape[0])} edges "
++            f"across {int((_counts > _max_nbr).sum())} node(s)",
++            flush=True,
++        )
++        _g_ei = _g_ei[:, _keep]
++        _g_ed = _g_ed[_keep]
++        _g_edv = _g_edv[_keep]
++
+     # sort edge index according to receiver node
+     edge_index, edge_attr = torch_geometric.utils.sort_edge_index(
+-        graph.edge_index,
+-        [graph.edge_distance, graph.edge_distance_vec],
++        _g_ei,
++        [_g_ed, _g_edv],
+         sort_by_row=False,
+     )
+     edge_distance, edge_distance_vec = edge_attr[0], edge_attr[1]
+diff --git a/model/loss.py b/model/loss.py
+index 5f61bc1..d4e9bdf 100644
+--- a/model/loss.py
++++ b/model/loss.py
+@@ -1,3 +1,5 @@
++from __future__ import annotations
++
+ import torch
+ from ase import Atoms
+ import wandb
+@@ -75,4 +77,3 @@ class DensityLoss:
+             loss = integrated_error
+ 
+         return loss, integrated_error
+-
+diff --git a/model/model_utils.py b/model/model_utils.py
+index 895aea4..10d5021 100644
+--- a/model/model_utils.py
++++ b/model/model_utils.py
+@@ -4,7 +4,6 @@ from pykeops.torch import LazyTensor as KLT, Vi, Vj
+ import math
+ import torch.nn as nn
+ import torch.nn.functional as F
+-from torch.xpu import device
+ # ===============================
+ # Lattice helpers (KeOps-friendly)
+ # ===============================
+diff --git a/utils/custom_optimizer.py b/utils/custom_optimizer.py
+index 2037d70..0f94c05 100644
+--- a/utils/custom_optimizer.py
++++ b/utils/custom_optimizer.py
+@@ -48,6 +48,12 @@ _global_optimizer_post_hooks: dict[int, GlobalOptimizerPostHook] = OrderedDict()
+ _foreach_supported_types = [torch.Tensor, torch.nn.parameter.Parameter]
+ 
+ 
++def _is_compiling() -> bool:
++    compiler = getattr(torch, "compiler", None)
++    is_compiling = getattr(compiler, "is_compiling", None)
++    return bool(is_compiling()) if callable(is_compiling) else False
++
++
+ class _RequiredParameter:
+     """Singleton class representing a required parameter for an Optimizer."""
+ 
+@@ -91,14 +97,14 @@ def _use_grad_for_differentiable(func: Callable[_P, _T]) -> Callable[_P, _T]:
+ 
+ def _get_value(x):
+     # item is significantly faster than a cpu tensor in eager mode
+-    if not torch.jit.is_scripting() and torch.compiler.is_compiling():
++    if not torch.jit.is_scripting() and _is_compiling():
+         return x
+     else:
+         return x.item() if isinstance(x, torch.Tensor) else x
+ 
+ 
+ def _stack_if_compiling(x):
+-    if not torch.jit.is_scripting() and torch.compiler.is_compiling():
++    if not torch.jit.is_scripting() and _is_compiling():
+         return torch.stack(x)
+     else:
+         return x
+@@ -132,7 +138,7 @@ def _disable_dynamo_if_unsupported(
+         # the capturable flag. If capturable=True, this is not a problem.
+         @functools.wraps(func)
+         def maybe_fallback(*args: _P.args, **kwargs: _P.kwargs):
+-            if torch.compiler.is_compiling() and (
++            if _is_compiling() and (
+                 not kwargs.get("capturable", False)
+                 and has_state_steps
+                 and (arg := args[state_steps_ind])
+@@ -453,7 +459,7 @@ class Optimizer:
+         # Thus, when compiling, inductor will determine if cudagraphs
+         # can be enabled based on whether there is input mutation or CPU tensors.
+         if (
+-            not torch.compiler.is_compiling()
++            not _is_compiling()
+             and torch.backends.cuda.is_built()
+             and torch.cuda.is_available()
+         ):
+@@ -540,7 +546,7 @@ class Optimizer:
+ 
+         Skips this step if we are compiling since this will occur during inductor lowering.
+         """
+-        if torch.compiler.is_compiling():
++        if _is_compiling():
+             return {(None, None): (tensorlistlist, list(range(len(tensorlistlist[0]))))}
+         else:
+             return _group_tensors_by_device_and_dtype(tensorlistlist, with_indices)  # type: ignore[return-value, arg-type]
+@@ -1153,4 +1159,4 @@ class Optimizer:
+         if not param_set.isdisjoint(set(param_group["params"])):
+             raise ValueError("some parameters appear in more than one parameter group")
+ 
+-        self.param_groups.append(param_group)
+\ No newline at end of file
++        self.param_groups.append(param_group)
+diff --git a/fairchem/__init__.py b/fairchem/__init__.py
+new file mode 100644
+index 0000000..b22238d
+--- /dev/null
++++ b/fairchem/__init__.py
+@@ -0,0 +1 @@
++"""Minimal local fairchem compatibility shim for ELECTRAFI smoke tests."""
+diff --git a/fairchem/core/__init__.py b/fairchem/core/__init__.py
+new file mode 100644
+index 0000000..e22a67d
+--- /dev/null
++++ b/fairchem/core/__init__.py
+@@ -0,0 +1 @@
++"""Minimal local fairchem.core compatibility shim."""
+diff --git a/fairchem/core/models/__init__.py b/fairchem/core/models/__init__.py
+new file mode 100644
+index 0000000..60358f0
+--- /dev/null
++++ b/fairchem/core/models/__init__.py
+@@ -0,0 +1 @@
++"""Minimal local fairchem.core.models compatibility shim."""
+diff --git a/fairchem/core/models/base.py b/fairchem/core/models/base.py
+new file mode 100644
+index 0000000..6770fd7
+--- /dev/null
++++ b/fairchem/core/models/base.py
+@@ -0,0 +1,47 @@
++from __future__ import annotations
++
++import torch
++from torch_geometric.data import Data
++from torch_geometric.nn import radius_graph
++
++
++class HeadInterface:
++    pass
++
++
++class GraphModelMixin:
++    """Small subset of FairChem's graph mixin used by EScAIP.
++
++    This intentionally implements a non-periodic radius graph for smoke tests.
++    Full PBC graph generation should use upstream fairchem-core or a proper local
++    implementation before production-scale ELECTRAFI training.
++    """
++
++    def generate_graph(
++        self,
++        data,
++        cutoff: float,
++        max_neighbors: int,
++        use_pbc: bool = False,
++        otf_graph: bool = True,
++        enforce_max_neighbors_strictly: bool = False,
++        use_pbc_single: bool = False,
++    ):
++        batch = getattr(data, "batch", None)
++        if batch is None:
++            batch = torch.zeros(data.pos.shape[0], dtype=torch.long, device=data.pos.device)
++        edge_index = radius_graph(
++            data.pos,
++            r=cutoff,
++            batch=batch,
++            max_num_neighbors=max_neighbors,
++            loop=False,
++        )
++        src, dst = edge_index
++        edge_distance_vec = data.pos[dst] - data.pos[src]
++        edge_distance = torch.linalg.norm(edge_distance_vec, dim=-1).clamp_min(1e-12)
++        return Data(
++            edge_index=edge_index,
++            edge_distance=edge_distance,
++            edge_distance_vec=edge_distance_vec,
++        )
+diff --git a/tools/atom_tools_hcd.py b/tools/atom_tools_hcd.py
+new file mode 100644
+index 0000000..74ddaf4
+--- /dev/null
++++ b/tools/atom_tools_hcd.py
+@@ -0,0 +1,119 @@
++from collections import defaultdict
++
++valence_dict = {
++    "H": 1,
++    "He": 2,
++    "Li": 3,
++    "Be": 4,
++    "B": 3,
++    "C": 4,
++    "N": 5,
++    "O": 6,
++    "F": 7,
++    "Na": 9,
++    "Mg": 10,
++    "Al": 11,
++    "Si": 4,
++    "P": 5,
++    "S": 6,
++    "Cl": 7,
++    "Ar": 8,
++    "K": 9,
++    "Ca": 10,
++    "Sc": 11,
++    "Ti": 12,
++    "V": 13,
++    "Cr": 14,
++    "Mn": 15,
++    "Fe": 16,
++    "Co": 17,
++    "Ni": 18,
++    "Cu": 19,
++    "Zn": 20,
++    "Ga": 13,
++    "Ge": 14,
++    "As": 5,
++    "Se": 6,
++    "Br": 7,
++    "Kr": 8,
++    "Rb": 9,
++    "Sr": 10,
++    "Y": 11,
++    "Zr": 12,
++    "Nb": 13,
++    "Mo": 14,
++    "Tc": 15,
++    "Ru": 16,
++    "Rh": 17,
++    "Pd": 18,
++    "Ag": 19,
++    "Cd": 20,
++    "In": 13,
++    "Sn": 14,
++    "Sb": 15,
++    "Te": 16,
++    "I": 17,
++    "Xe": 18,
++    "Cs": 9,
++    "Ba": 10,
++    "Ir": 17,
++    "Pt": 18,
++    "Au": 19,
++    "Hf": 26,
++    "Os": 16,
++    "Re": 15,
++    "Pb": 14,
++    "Tl": 13,
++    "Hg": 20,
++    "Ta": 27,
++    "W": 28,
++}
++
++VALENCE_OPTIONS = {el: [int(v)] for el, v in valence_dict.items()}
++
++
++def element_counts(atoms) -> dict[str, int]:
++    from ase.data import chemical_symbols
++
++    counts: dict[str, int] = {}
++    for z in atoms.numbers:
++        s = chemical_symbols[int(z)]
++        counts[s] = counts.get(s, 0) + 1
++    return counts
++
++
++def _total_electrons_from_assignment(counts: dict[str, int], assign: dict[str, int]) -> int:
++    return sum(counts[e] * assign[e] for e in counts)
++
++
++def _solve_valence_assignment(counts: dict[str, int], Ne_target: float, tol: float = 1e-6) -> tuple[dict[str, int], bool]:
++    best_assign = {}
++    best_delta = float("inf")
++    exact = False
++
++    def dfs(idx, elems, partial_assign, partial_sum):
++        nonlocal best_assign, best_delta, exact
++        if idx == len(elems):
++            delta = abs(partial_sum - Ne_target)
++            if delta < best_delta - 1e-12:
++                best_delta = delta
++                best_assign = dict(partial_assign)
++                exact = delta <= tol
++            return
++
++        e = elems[idx]
++        for val in VALENCE_OPTIONS.get(e, [valence_dict.get(e, 0)]):
++            partial_assign[e] = val
++            dfs(idx + 1, elems, partial_assign, partial_sum + counts[e] * val)
++            del partial_assign[e]
++
++    dfs(0, list(counts.keys()), {}, 0.0)
++    return best_assign, exact
++
++
++def _slot_for_choice(element: str, chosen_valence: int) -> int:
++    opts = VALENCE_OPTIONS.get(element, [valence_dict.get(element, 0)])
++    try:
++        return opts.index(chosen_valence)
++    except ValueError:
++        return 0
