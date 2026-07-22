@@ -1,4 +1,6 @@
 *.tar.gz binary
+checkpoints/*.ckpt filter=lfs diff=lfs merge=lfs -text
+checkpoints/*.pt filter=lfs diff=lfs merge=lfs -text
 *.pdf binary
 *.eps binary
 *.csr text eol=lf

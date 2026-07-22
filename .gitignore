@@ -4,6 +4,8 @@ __pycache__/
 *.pt
 *.pth
 *.pth.tar
+!checkpoints/*.ckpt
+!checkpoints/*.pt
 *.npy
 *.pkl
 .pytest_cache/

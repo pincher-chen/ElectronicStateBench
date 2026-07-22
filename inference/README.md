@@ -21,13 +21,14 @@ Core entry points:
 - `scripts/deephe3_stream_infer.py` and `scripts/export_deephe3_h_csr.py`
   for the optional DeepH-E3 extension
 
-All Python entry points expose `--help`. Shell files under `scripts/` are NSCC
-launch records; set the project, checkpoint, data, split, output, Python, and
-GPU variables for the target machine.
+All Python entry points expose `--help`. Frozen weights are under
+`../checkpoints/`. Shell files under `scripts/` are NSCC launch records; set
+the project, checkpoint, data, split, output, Python, and GPU variables for
+the target machine.
 
 For residual models, the exporter reconstructs `rho0 + delta-rho`,
 `D0 + delta-D`, or `H0 + delta-H`. Never evaluate or inject an uncombined
 residual as if it were a complete electronic state.
 
-See `MODEL_PROVENANCE.md` for checkpoint hashes and `../evaluation/README.md`
-for the paired closed-loop analysis.
+See `MODEL_PROVENANCE.md` for checkpoint identities and
+`../evaluation/README.md` for the paired closed-loop analysis.

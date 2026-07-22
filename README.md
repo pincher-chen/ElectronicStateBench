@@ -20,6 +20,7 @@ standard superposition-of-atomic-densities (SAD) initializer?
 | `dataset/` | deterministic preprocessing and validation code |
 | `training/` | final configurations, launch recipes, and custom training adapters |
 | `inference/` | model inference, residual reconstruction, and ABACUS export code |
+| `checkpoints/` | eight frozen inference checkpoints stored with Git LFS |
 | `evaluation/` | paired SCF-log analysis, native-error metrics, paper-figure code, and released results |
 | `models/` | redistributable model snapshots used by the benchmark |
 | `patches/` | pinned patches for ELECTRAFI and the optional DeepH-E3 extension |
@@ -38,10 +39,10 @@ one structure, converged `H`, overlap `S`, density matrix `D`, binary ABACUS
 charge restart, grid metadata, and checksums.
 
 ```bash
+git lfs install
 git clone --recursive https://github.com/pincher-chen/ElectronicStateBench.git
 cd ElectronicStateBench
-sha256sum -c data/manifests/SHA256SUMS
-python -m unittest discover -s tests -v
+make check
 ```
 
 Inspect one example without extracting it:
@@ -79,8 +80,9 @@ for the release boundary and archive schema.
   converge. Failed or missing runs remain in the convergence denominator.
 - Reported SCF-loop timing excludes neural inference, serialization, and
   residual-reference generation.
-- Model checkpoints are not stored in Git. `inference/MODEL_PROVENANCE.md`
-  records their SHA-256 digests and expected placement.
+- The eight frozen inference checkpoints are stored with Git LFS under
+  `checkpoints/`. `inference/MODEL_PROVENANCE.md` records their identities and
+  SHA-256 digests.
 
 ## Software and licenses
 

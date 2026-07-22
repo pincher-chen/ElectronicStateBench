@@ -5,7 +5,7 @@
 - rhoHD-43K split: 39,851 / 2,000 / 2,000.
 - Closed-loop set: 1,999 frozen test IDs.
 - Three checksum-verified H/S/D/rho examples.
-- Final training configurations and checkpoint SHA-256 values.
+- Final training configurations and eight checksum-verified checkpoints.
 - Model-specific preprocessing, inference, reconstruction, and export code.
 - ABACUS job-family scripts and pinned solver revision.
 - Per-sample and aggregate SCF results with an executable analyzer.
@@ -14,7 +14,6 @@
 
 - Full native rhoHD-43K archives or a future archival release.
 - SG15 pseudopotential and DZP orbital files used by the ABACUS runs.
-- Frozen model checkpoints matching `inference/MODEL_PROVENANCE.md`.
 - ELECTRAFI and DeepH-E3 checkouts installed by
   `third_party/fetch_public_models.sh`.
 - A compatible NextHAM source snapshot obtained from its authors.

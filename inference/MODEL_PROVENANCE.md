@@ -1,19 +1,19 @@
 # Frozen model provenance
 
-The following checkpoints produced the released paper outputs. Checkpoint
-binaries are excluded from Git; verify every locally restored file before
-inference.
+The following frozen checkpoints are distributed through Git LFS under
+`checkpoints/`. Verify every file before inference with
+`sha256sum -c checkpoints/SHA256SUMS`.
 
-| Target | Model/objective | Checkpoint SHA-256 |
-|---|---|---|
-| rho | ELECTRAFI direct | `bf12b1affb13a508e6b5c15f9502716c34a77d3af54a6681ee8d37b1f46c670a` |
-| rho | Charge3Net-E3 direct | `4a08828f2abdd2bbeac7169ee9843a1af206c98cea31d82771af1899da6a948c` |
-| rho | Charge3Net-E3 residual | `fc03b2d931dab8d4bd547c1d265cc6368b6fabc0374bffda0598f029b867119a` |
-| rho | EdenGNN residual | `1bafe37851450a9312f8a9aceffb15c0364b2b3864a18eaa99b7b463cc30a7c9` |
-| D | HamGNN-Matrix direct | `7d98a348a13e6ce9394ce489dab2ad9df74ca00dbfd7727459bf7f3054be99e5` |
-| D | HamGNN-Matrix residual | `6aea12c2079cd9f2b5666aae54489d1fe4760000e966c56c18beaf02ec0bb441` |
-| H | HamGNN-Matrix direct | `e955bc47e11a4291d7a57960f5f36e41fe330d81f0e5d75723f40cc44cee3bbd` |
-| H | NextHAM residual | `70ac85d206fd47f6cc2357f34e48e5d89f194d83cd8f76ca31fedccd4e5791fa` |
+| Target | Model/objective | File | Checkpoint SHA-256 |
+|---|---|---|---|
+| rho | ELECTRAFI direct | `electrafi_rho_direct.ckpt` | `bf12b1affb13a508e6b5c15f9502716c34a77d3af54a6681ee8d37b1f46c670a` |
+| rho | Charge3Net-E3 direct | `charge3net_e3_rho_direct.pt` | `4a08828f2abdd2bbeac7169ee9843a1af206c98cea31d82771af1899da6a948c` |
+| rho | Charge3Net-E3 residual | `charge3net_e3_rho_residual.pt` | `428aa994dd136d7efbf7e7d5f3606a2b5f85e3f2693f9a41704f2e6c5627d0bd` |
+| rho | EdenGNN residual | `edengnn_rho_residual.pt` | `1bafe37851450a9312f8a9aceffb15c0364b2b3864a18eaa99b7b463cc30a7c9` |
+| D | HamGNN-Matrix direct | `hamgnn_matrix_d_direct.ckpt` | `7d98a348a13e6ce9394ce489dab2ad9df74ca00dbfd7727459bf7f3054be99e5` |
+| D | HamGNN-Matrix residual | `hamgnn_matrix_d_residual.ckpt` | `f3694141bfbd8b3ed711cda3ca97845589b255a9c609e72c87792a7475be2855` |
+| H | HamGNN-Matrix direct | `hamgnn_matrix_h_direct.ckpt` | `e955bc47e11a4291d7a57960f5f36e41fe330d81f0e5d75723f40cc44cee3bbd` |
+| H | NextHAM residual | `nextham_h_residual.pt` | `70ac85d206fd47f6cc2357f34e48e5d89f194d83cd8f76ca31fedccd4e5791fa` |
 
 Optional DeepH-E3 extension checkpoint metadata are in
 `models/deephe3_h_direct_selected_20260722.json`. Its result is intentionally
