@@ -23,8 +23,10 @@ import numpy as np
 import torch
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DEEPHE3_ROOT = ROOT / "third_party" / "DeepH-E3"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEEPHE3_ROOT = Path(
+    os.environ.get("DEEPHE3_ROOT", REPO_ROOT / "models" / "deephe3_h_direct")
+)
 if str(DEEPHE3_ROOT) not in sys.path:
     sys.path.insert(0, str(DEEPHE3_ROOT))
 

@@ -1,7 +1,7 @@
 # Frozen inference checkpoints
 
-This directory contains the eight checkpoints used by the released benchmark.
-The 545.2 MiB payload is stored with Git LFS; install Git LFS before cloning or
+This directory contains the nine checkpoints used by the released benchmark.
+The 599.9 MiB payload is stored with Git LFS; install Git LFS before cloning or
 run `git lfs pull` in an existing clone.
 
 | File | Target | Objective | Size (bytes) |
@@ -13,6 +13,7 @@ run `git lfs pull` in an existing clone.
 | `hamgnn_matrix_d_direct.ckpt` | D | direct | 43,124,114 |
 | `hamgnn_matrix_d_residual.ckpt` | D | residual | 43,124,050 |
 | `hamgnn_matrix_h_direct.ckpt` | H | direct | 43,124,050 |
+| `deephe3_h_direct.pkl` | H | direct | 57,383,419 |
 | `nextham_h_residual.pt` | H | residual | 21,972,008 |
 
 Verify all binaries from the repository root:

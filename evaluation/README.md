@@ -37,5 +37,17 @@ python evaluation/scripts/analyze_scf_table4.py . \
   --output-dir /tmp/esb-table4 \
   --cases charge3net_dcd charge3net_tcd edengnn_dcd \
     electrafi_rho_direct hamgnn_dm_delta_updated hamgnn_dm_direct \
-    hamgnn_h_direct nextham_h_delta oracle_density oracle_dm oracle_h
+    hamgnn_h_direct deephe3_h_direct nextham_h_delta \
+    oracle_density oracle_dm oracle_h
+```
+
+DeepH-E3 native block MAE can be regenerated before CSR export:
+
+```bash
+python evaluation/scripts/evaluate_deephe3_h5_accuracy.py \
+  --ids-file inference/manifests/test1999.ids \
+  --prediction-root /path/to/deephe3/predictions \
+  --target-root /path/to/deephe3/processed/test \
+  --out-dir /tmp/deephe3-native-error \
+  --workers 16
 ```

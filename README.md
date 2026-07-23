@@ -20,17 +20,16 @@ standard superposition-of-atomic-densities (SAD) initializer?
 | `dataset/` | deterministic preprocessing and validation code |
 | `training/` | final configurations, launch recipes, and custom training adapters |
 | `inference/` | model inference, residual reconstruction, and ABACUS export code |
-| `checkpoints/` | eight frozen inference checkpoints stored with Git LFS |
+| `checkpoints/` | nine frozen inference checkpoints stored with Git LFS |
 | `evaluation/` | paired SCF-log analysis, native-error metrics, paper-figure code, and released results |
 | `models/` | redistributable model snapshots used by the benchmark |
-| `patches/` | pinned patches for ELECTRAFI and the optional DeepH-E3 extension |
+| `patches/` | pinned patches for ELECTRAFI and DeepH-E3 |
 | `third_party/` | dependency revisions, licenses, and installation helper |
 
-The paper comparison contains eight learned initializers: ELECTRAFI-rho,
+The paper comparison contains nine learned initializers: ELECTRAFI-rho,
 Charge3Net-E3-rho, Charge3Net-E3-delta-rho, EdenGNN-delta-rho,
-HamGNN-Matrix-D, HamGNN-Matrix-delta-D, HamGNN-Matrix-H, and
-NextHAM-delta-H. DeepH-E3-H is retained as an optional extension and is not
-part of the reported eight-model table.
+HamGNN-Matrix-D, HamGNN-Matrix-delta-D, HamGNN-Matrix-H, DeepH-E3-H, and
+NextHAM-delta-H.
 
 ## Quick verification
 
@@ -80,7 +79,7 @@ for the release boundary and archive schema.
   converge. Failed or missing runs remain in the convergence denominator.
 - Reported SCF-loop timing excludes neural inference, serialization, and
   residual-reference generation.
-- The eight frozen inference checkpoints are stored with Git LFS under
+- The nine frozen inference checkpoints are stored with Git LFS under
   `checkpoints/`. `inference/MODEL_PROVENANCE.md` records their identities and
   SHA-256 digests.
 

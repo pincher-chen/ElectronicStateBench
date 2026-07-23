@@ -1,8 +1,13 @@
 {
   "checkpoint_epoch": 27,
+  "checkpoint_file": "checkpoints/deephe3_h_direct.pkl",
   "checkpoint_sha256": "cb2fc10c70a1afb05ef1cdb903e297214c77844c2c503f5ead03bcd59bc739dc",
+  "checkpoint_size_bytes": 57383419,
   "checkpoint_val_loss": 0.00021112794410174814,
+  "model_source": "models/deephe3_h_direct",
+  "parameter_count": 4543773,
   "selection": "lowest completed validation loss available at snapshot time",
   "snapshot_date": "2026-07-22",
-  "source_run": "logs/deephe3_train_full/2026-07-14_15-30-07_hcd_fixed_4gpu_realistic"
+  "test_ids_sha256": "b2c5793a977232d95a024b60a13aa8d050fddbd1ad667a9deb9da31ddc853b88",
+  "upstream_commit": "036bf95b996052ef778c5c38e3c54c2ac0e2b591"
 }

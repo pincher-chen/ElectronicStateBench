@@ -13,11 +13,13 @@ The following frozen checkpoints are distributed through Git LFS under
 | D | HamGNN-Matrix direct | `hamgnn_matrix_d_direct.ckpt` | `7d98a348a13e6ce9394ce489dab2ad9df74ca00dbfd7727459bf7f3054be99e5` |
 | D | HamGNN-Matrix residual | `hamgnn_matrix_d_residual.ckpt` | `f3694141bfbd8b3ed711cda3ca97845589b255a9c609e72c87792a7475be2855` |
 | H | HamGNN-Matrix direct | `hamgnn_matrix_h_direct.ckpt` | `e955bc47e11a4291d7a57960f5f36e41fe330d81f0e5d75723f40cc44cee3bbd` |
+| H | DeepH-E3 direct, epoch 27 | `deephe3_h_direct.pkl` | `cb2fc10c70a1afb05ef1cdb903e297214c77844c2c503f5ead03bcd59bc739dc` |
 | H | NextHAM residual | `nextham_h_residual.pt` | `70ac85d206fd47f6cc2357f34e48e5d89f194d83cd8f76ca31fedccd4e5791fa` |
 
-Optional DeepH-E3 extension checkpoint metadata are in
-`models/deephe3_h_direct_selected_20260722.json`. Its result is intentionally
-not mixed into the released eight-model benchmark.
+DeepH-E3 model-construction metadata and the exact training-source snapshot are
+under `../models/deephe3_h_direct/frozen_model/src/`. The selected checkpoint
+has validation loss `2.1112794410174814e-4`; additional selection metadata are
+in `models/deephe3_h_direct_selected_20260722.json`.
 
 The inference contract is one directory per material:
 

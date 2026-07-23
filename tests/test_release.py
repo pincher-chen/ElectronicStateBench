@@ -111,10 +111,11 @@ class ReleaseTest(unittest.TestCase):
             details = list(csv.DictReader(handle))
         with (results / "table4_summary.csv").open(newline="") as handle:
             summary = {row["case"]: row for row in csv.DictReader(handle)}
-        self.assertEqual(len(details), 21989)
-        self.assertEqual(len(summary), 11)
+        self.assertEqual(len(details), 23988)
+        self.assertEqual(len(summary), 12)
         self.assertEqual(int(summary["charge3net_tcd"]["faster"]), 1806)
         self.assertEqual(int(summary["hamgnn_h_direct"]["faster"]), 0)
+        self.assertEqual(int(summary["deephe3_h_direct"]["faster"]), 1)
         self.assertEqual(int(summary["nextham_h_delta"]["paired_n"]), 1990)
 
 

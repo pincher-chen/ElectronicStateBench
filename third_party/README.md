@@ -8,7 +8,7 @@ This repository separates benchmark integration from upstream model code.
 | EdenGNN adaptation | ChargE3Net-derived local implementation | `models/edengnn` | MIT |
 | HamGNN | `QuantumLab-ZY/HamGNN` | benchmark packages in `models/hamgnn*` | GPL-3.0 |
 | ELECTRAFI | `5c422ddb5851663e6f60be4e6bef9a7916011faf` | upstream clone plus patch | PolyForm Noncommercial 1.0.0 |
-| DeepH-E3 (optional) | `036bf95b996052ef778c5c38e3c54c2ac0e2b591` | upstream clone plus patch | MIT |
+| DeepH-E3 | `036bf95b996052ef778c5c38e3c54c2ac0e2b591` | benchmark snapshot in `models/deephe3_h_direct`; clone plus patch also provided | MIT |
 | NextHAM | author-provided research snapshot | adapters only | no redistribution license found |
 | ABACUS | `pincher-chen/abacus-develop@f467bd2980a71fd9414f45a1f1d65f14c3a33005` | external solver fork | LGPL-3.0 |
 

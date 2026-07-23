@@ -5,12 +5,13 @@ set -euo pipefail
 # hn29 allocation.  Each worker exports both standard DeepH-E3 HDF5 blocks and
 # ABACUS-readable, Hermitian-projected hrs1_nao.csr files.
 
-JOBID="${1:-201189}"
+JOBID="${1:-${JOBID:-}}"
 NGPU="${2:-2}"
 ROOT=${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
-PY="/path/to/shared/HDD_POOL/work/hyw/software/miniconda/install/envs/hamnew/bin/python"
-MODEL_DIR="${ROOT}/inference/models/deephe3_h_direct_selected_20260722/model"
-PROCESSED_ROOT="/path/to/node-local/HCD_processed/full/matrix_h_fixed"
+PY="${PY:-python}"
+MODEL_DIR="${MODEL_DIR:-${ROOT}/models/deephe3_h_direct/frozen_model}"
+CHECKPOINT="${CHECKPOINT:-${ROOT}/checkpoints/deephe3_h_direct.pkl}"
+PROCESSED_ROOT="${PROCESSED_ROOT:?set PROCESSED_ROOT to the DeepH-E3 processed data root}"
 IDS_FILE="${IDS_FILE:-${ROOT}/inference/manifests/test1999.ids}"
 RUN_NAME="${RUN_NAME:-deephe3_h_direct_epoch027_test1999}"
 H5_ROOT="${ROOT}/inference/outputs/${RUN_NAME}_h5"
@@ -55,6 +56,7 @@ echo "shard=${shard} samples=$(wc -l < "${shard}")"
 
 "${PY}" "${ROOT}/inference/scripts/deephe3_stream_infer.py" \
   --model-dir "${MODEL_DIR}" \
+  --checkpoint "${CHECKPOINT}" \
   --processed-root "${PROCESSED_ROOT}" \
   --ids-file "${shard}" \
   --out-dir "${H5_ROOT}" \
@@ -79,7 +81,12 @@ fi
 WORKER
 chmod +x "${LOG_DIR}/worker.sh"
 
-export ROOT PY MODEL_DIR PROCESSED_ROOT IDS_FILE RUN_NAME H5_ROOT CSR_ROOT SPLIT_DIR LOG_DIR NGPU
+if [[ -z "${JOBID}" ]]; then
+  echo "usage: PROCESSED_ROOT=/path/to/data $0 JOBID [NGPU]" >&2
+  exit 2
+fi
+
+export ROOT PY MODEL_DIR CHECKPOINT PROCESSED_ROOT IDS_FILE RUN_NAME H5_ROOT CSR_ROOT SPLIT_DIR LOG_DIR NGPU
 echo "launching job=${JOBID} tasks=${NGPU} run=${RUN_NAME}"
 if tmux has-session -t "${TMUX_SESSION}" 2>/dev/null; then
   echo "tmux session already exists: ${TMUX_SESSION}" >&2

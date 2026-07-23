@@ -8,6 +8,7 @@ __pycache__/
 !checkpoints/*.pt
 *.npy
 *.pkl
+!checkpoints/*.pkl
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

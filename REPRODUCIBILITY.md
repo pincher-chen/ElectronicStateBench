@@ -5,7 +5,7 @@
 - rhoHD-43K split: 39,851 / 2,000 / 2,000.
 - Closed-loop set: 1,999 frozen test IDs.
 - Three checksum-verified H/S/D/rho examples.
-- Final training configurations and eight checksum-verified checkpoints.
+- Final training configurations and nine checksum-verified checkpoints.
 - Model-specific preprocessing, inference, reconstruction, and export code.
 - ABACUS job-family scripts and pinned solver revision.
 - Per-sample and aggregate SCF results with an executable analyzer.
@@ -14,8 +14,9 @@
 
 - Full native rhoHD-43K archives or a future archival release.
 - SG15 pseudopotential and DZP orbital files used by the ABACUS runs.
-- ELECTRAFI and DeepH-E3 checkouts installed by
-  `third_party/fetch_public_models.sh`.
+- ELECTRAFI installed by `third_party/fetch_public_models.sh`. DeepH-E3 is
+  included under `models/deephe3_h_direct/`; the fetch script can recreate it
+  from the pinned upstream revision and patch.
 - A compatible NextHAM source snapshot obtained from its authors.
 
 ## Run record
