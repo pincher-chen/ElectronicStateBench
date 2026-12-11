@@ -6,6 +6,10 @@
 > Analyses added for the camera-ready version are in
 > [`evaluation/aaai27/`](evaluation/aaai27/README.md).
 
+<p align="center">
+  <img src="docs/framework.png" alt="Benchmark overview: build the rhoHD-43K corpus, learn rho/D/H initializers, inject them into a fixed ABACUS SCF loop, and measure paired outcomes against SAD." width="100%">
+</p>
+
 ElectronicStateBench is the reproduction repository for a periodic-DFT
 benchmark of learned SCF initializers. It evaluates three representations of
 the same electronic state in one ABACUS workflow:
