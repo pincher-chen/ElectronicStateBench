@@ -8,3 +8,17 @@ repository-code: "https://github.com/pincher-chen/ElectronicStateBench"
 authors:
   - family-names: Chen
     given-names: Pin
+preferred-citation:
+  type: conference-paper
+  title: "Do Learned Electronic States Accelerate DFT? A Closed-Loop Study of SCF Initialization"
+  authors:
+    - family-names: Chen
+      given-names: Pin
+    - family-names: Li
+      given-names: Jiang
+    - family-names: Lu
+      given-names: Yutong
+  collection-title: "Proceedings of the AAAI Conference on Artificial Intelligence"
+  conference:
+    name: "AAAI-27"
+  year: 2027

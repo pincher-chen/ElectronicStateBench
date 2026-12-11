@@ -1,5 +1,11 @@
 # ElectronicStateBench
 
+> **Accepted at AAAI-27.** This repository accompanies the paper
+> *Do Learned Electronic States Accelerate DFT? A Closed-Loop Study of SCF
+> Initialization* by Pin Chen, Jiang Li, and Yutong Lu (AAAI 2027).
+> Analyses added for the camera-ready version are in
+> [`evaluation/aaai27/`](evaluation/aaai27/README.md).
+
 ElectronicStateBench is the reproduction repository for a periodic-DFT
 benchmark of learned SCF initializers. It evaluates three representations of
 the same electronic state in one ABACUS workflow:
@@ -102,6 +108,17 @@ See `THIRD_PARTY.md` before reuse.
 
 ## Citation
 
-The paper citation will be added after publication. Until then, cite this
-repository by commit hash and cite Alexandria, ABACUS, and every evaluated
-model used in an experiment.
+If you use this benchmark, please cite the paper (volume and pages will be
+added once the AAAI-27 proceedings are published):
+
+```bibtex
+@inproceedings{chen2027learned,
+  title     = {Do Learned Electronic States Accelerate {DFT}? A Closed-Loop Study of {SCF} Initialization},
+  author    = {Chen, Pin and Li, Jiang and Lu, Yutong},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}
+```
+
+Please also cite this repository by commit hash, and cite Alexandria, ABACUS,
+and every evaluated model used in an experiment.
