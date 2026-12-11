@@ -36,3 +36,13 @@ Internal case labels map as follows:
 
 The three `oracle_*` rows re-inject the converged target through the same
 interface and quantify headroom; they are not deployable initializers.
+
+## Timing definition
+
+`median_time_speedup` in `table4_summary.csv` is the SCF-loop speedup used in
+the review version of the paper (for example 1.179x for `charge3net_tcd`). It
+excludes the `INIT SCF` step, which is about 27 s for injected `H` and about
+2-3 s for injected `D`. The camera-ready Table 3 includes that step, which
+lowers the matrix rows (for example `oracle_h` 15.19x -> 7.44x, `oracle_dm`
+14.56x -> 12.96x) and leaves the density rows unchanged. The camera-ready
+values and the end-to-end speedup are reproduced in `../aaai27/`.

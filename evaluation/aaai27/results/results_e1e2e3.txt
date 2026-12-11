@@ -1,0 +1,52 @@
+# E3: final-state agreement on strict converged pairs (initialized vs SAD)
+case | n | med |dE| meV/atom | p99 | max | n>1meV/at | n>0.1meV/at | med |dgap| meV | n |dgap|>10meV | n |dEf|>10meV
+charge3net_dcd | 1979 | 1.11e-08 | 4.54e-07 | 1.19e-06 (agm003283710) | 0 | 0 | 1.30e-04 | 0 | 0
+charge3net_tcd | 1987 | 1.01e-08 | 4.51e-07 | 1.22e-06 (agm001191716) | 0 | 0 | 1.45e-04 | 0 | 0
+deephe3_h_direct | 1992 | 1.15e-08 | 4.53e-07 | 1.44e-06 (agm002154281) | 0 | 0 | 1.43e-04 | 0 | 0
+edengnn_dcd | 1985 | 1.13e-08 | 4.28e-07 | 8.76e-07 (agm001851000) | 0 | 0 | 1.33e-04 | 0 | 0
+electrafi_rho_direct | 1984 | 1.09e-08 | 4.70e-07 | 1.18e-06 (agm001191648) | 0 | 0 | 1.31e-04 | 0 | 0
+hamgnn_dm_delta_updated | 1992 | 1.21e-08 | 4.68e-07 | 1.26e-06 (agm001191791) | 0 | 0 | 1.39e-04 | 0 | 0
+hamgnn_dm_direct | 1993 | 1.13e-08 | 4.39e-07 | 9.30e-07 (agm001851000) | 0 | 0 | 1.39e-04 | 0 | 0
+hamgnn_h_direct | 1991 | 1.12e-08 | 5.26e-07 | 2.36e-06 (agm001191648) | 0 | 0 | 1.38e-04 | 0 | 0
+nextham_h_delta | 1990 | 1.15e-08 | 4.65e-07 | 1.63e-06 (agm001191791) | 0 | 0 | 1.41e-04 | 0 | 0
+oracle_density | 1993 | 1.14e-08 | 4.56e-07 | 1.54e-06 (agm002154281) | 0 | 0 | 1.18e-04 | 0 | 0
+oracle_dm | 1993 | 1.26e-08 | 4.88e-07 | 1.76e-06 (agm001191648) | 0 | 0 | 2.06e-04 | 0 | 0
+oracle_h | 1993 | 1.14e-08 | 4.69e-07 | 8.67e-07 (agm001191716) | 0 | 0 | 2.12e-04 | 0 | 0
+
+# E2: per-crystal native error vs SCF outcome on strict pairs (Spearman)
+case | n | rho_s(err, I_init/I_SAD) | rho_s(err, dI) | rho_s(err/ref, ratio) | frac beat ref | faster|beat ref | faster|not beat
+charge3net_dcd | 1983 | +0.221 | -0.235 | +0.279 | 0.986 | 0.187 (n=1955) | 0.036 (n=28)
+charge3net_tcd | 1987 | +0.125 | -0.059 | +0.330 | 0.998 | 0.910 (n=1983) | 0.250 (n=4)
+deephe3_h_direct | 1992 | +0.188 | -0.235
+edengnn_dcd | 1985 | +0.192 | -0.210 | +0.258 | 0.982 | 0.188 (n=1949) | 0.000 (n=36)
+electrafi_rho_direct | 1984 | +0.210 | -0.174 | +0.366 | 0.973 | 0.598 (n=1931) | 0.151 (n=53)
+hamgnn_dm_delta_updated | 1992 | +0.437 | -0.444 | -0.066 | 0.000 | 0.000 (n=0) | 0.424 (n=1990)
+hamgnn_dm_direct | 1993 | +0.339 | -0.323 | +0.116 | 0.000 | 0.000 (n=0) | 0.045 (n=1991)
+hamgnn_h_direct | 1991 | +0.107 | -0.122
+nextham_h_delta | 1990 | +0.113 | -0.102
+
+# E1: timing on strict pairs (seconds; SCF loop = sum of per-iteration GE times)
+charge3net_tcd: n=1987
+  T_SCF,SAD median 410.7 [IQR 270.8, 646.1], p90 980.8
+  T_SCF,ML  median 343.5 [IQR 223.2, 558.0], p90 932.8
+  T_inf     median 23.0 [IQR 14.0, 40.9], p90 79.2
+  loop speedup median 1.179x; aggregate 1.102x
+  end-to-end speedup (incl. inference) median 1.080x; aggregate 1.026x; frac >1: 0.733; inference/T_SAD median 0.059
+  end-to-end p10/p90 0.878/1.230; Spearman(T_inf, T_SAD) +0.206
+  saved time per crystal median 27.9 s
+charge3net_tcd[throughput-bound]: n=1987
+  T_SCF,SAD median 410.7 [IQR 270.8, 646.1], p90 980.8
+  T_SCF,ML  median 343.5 [IQR 223.2, 558.0], p90 932.8
+  T_inf     median 35.4 [IQR 35.4, 35.4], p90 35.4
+  loop speedup median 1.179x; aggregate 1.102x
+  end-to-end speedup (incl. inference) median 1.049x; aggregate 1.026x; frac >1: 0.670; inference/T_SAD median 0.086
+  end-to-end p10/p90 0.893/1.193; Spearman(T_inf, T_SAD) +nan
+  saved time per crystal median 17.6 s
+electrafi_rho_direct: n=1984
+  T_SCF,SAD median 410.6 [IQR 270.5, 645.9], p90 975.6
+  T_SCF,ML  median 388.8 [IQR 252.4, 625.4], p90 960.6
+  T_inf     median 0.2 [IQR 0.2, 0.2], p90 0.3
+  loop speedup median 1.061x; aggregate 1.012x
+  end-to-end speedup (incl. inference) median 1.060x; aggregate 1.012x; frac >1: 0.656; inference/T_SAD median 0.000
+  end-to-end p10/p90 0.876/1.216; Spearman(T_inf, T_SAD) +0.225
+  saved time per crystal median 17.9 s

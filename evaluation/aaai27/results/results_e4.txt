@@ -1,0 +1,66 @@
+metric rows 9995, rows with error 0; crystals 1999
+validation: max npz-vs-CSR D* Gamma diff 7.1e-09; max |Ne*-round(Ne*)| 3.6e-07; max oracle D-vs-H subspace dist 2.1e-01
+oracle D* Gamma idempotency (smearing/metals): median 0.041
+
+hamgnn_dm_direct (n=1993): Spearman with I_init/I_SAD; native MAE +0.339
+  ne_err               median 0.0258 [IQR 0.0121, 0.0433]  Spearman +0.148
+  idem                 median 2.53 [IQR 0.851, 7.91]  Spearman +0.241
+  occ_violation        median 0.246 [IQR 0.165, 0.407]  Spearman +0.180
+  subspace             median 0.0713 [IQR 0.0478, 0.106]  Spearman +0.253
+  ortho_frob           median 0.82 [IQR 0.517, 1.52]  Spearman +0.229
+
+hamgnn_dm_delta_updated (n=1992): Spearman with I_init/I_SAD; native MAE +0.437
+  ne_err               median 0.00579 [IQR 0.00273, 0.0104]  Spearman +0.118
+  idem                 median 0.166 [IQR 0.103, 0.433]  Spearman +0.262
+  occ_violation        median 0.0567 [IQR 0.0388, 0.0814]  Spearman +0.199
+  subspace             median 0.00793 [IQR 0.00426, 0.0172]  Spearman +0.325
+  ortho_frob           median 0.189 [IQR 0.134, 0.3]  Spearman +0.300
+
+hamgnn_h_direct (n=1991): Spearman with I_init/I_SAD; native MAE +0.107
+  subspace             median 0.257 [IQR 0.193, 0.328]  Spearman +0.340
+  n_ghost              median 9 [IQR 5, 16]  Spearman +0.139
+  eig_mae_shifted_eV   median 261 [IQR 84.3, 744]  Spearman +0.489
+  gap_gamma_err_eV     median 1.03 [IQR 0.251, 2.4]  Spearman -0.351
+  crystals with >=1 ghost state: 1977/1991 (99.3%)
+
+deephe3_h_direct (n=1992): Spearman with I_init/I_SAD; native MAE +0.188
+  subspace             median 0.21 [IQR 0.156, 0.272]  Spearman +0.243
+  n_ghost              median 8 [IQR 5, 14]  Spearman +0.145
+  eig_mae_shifted_eV   median 154 [IQR 58.9, 332]  Spearman +0.434
+  gap_gamma_err_eV     median 1.01 [IQR 0.224, 2.44]  Spearman -0.330
+  crystals with >=1 ghost state: 1983/1992 (99.5%)
+
+nextham_h_delta (n=1990): Spearman with I_init/I_SAD; native MAE +0.113
+  subspace             median 0.0107 [IQR 0.000595, 0.038]  Spearman +0.614
+  n_ghost              median 0 [IQR 0, 1]  Spearman +0.534
+  eig_mae_shifted_eV   median 0.341 [IQR 0.117, 3.52]  Spearman +0.602
+  gap_gamma_err_eV     median 0.26 [IQR 0.0773, 0.723]  Spearman +0.093
+  crystals with >=1 ghost state: 565/1990 (28.4%)
+
+pooled D+H learned (n=9958): Spearman(subspace distance, I_init/I_SAD) +0.738
+case | n | median drho1 (init) | median drho1 (SAD) | frac drho1<SAD | med dI | Spearman(drho1, I_init/I_SAD) | Spearman(log drho1 ratio vs SAD, ratio)
+charge3net_dcd | 1983 | 5.40e-02 | 7.29e-02 | 0.610 | -1 | +0.561 | +0.644
+charge3net_tcd | 1987 | 6.33e-03 | 7.29e-02 | 0.999 | +3 | +0.320 | +0.510
+deephe3_h_direct | 1992 | 5.78e-01 | 7.28e-02 | 0.002 | -6 | +0.440 | +0.615
+edengnn_dcd | 1985 | 6.05e-02 | 7.30e-02 | 0.583 | -1 | +0.556 | +0.641
+electrafi_rho_direct | 1984 | 1.15e-02 | 7.28e-02 | 0.998 | +1 | +0.306 | +0.522
+hamgnn_dm_delta_updated | 1992 | 5.71e-02 | 7.27e-02 | 0.603 | +0 | +0.548 | +0.590
+hamgnn_dm_direct | 1993 | 1.69e-01 | 7.27e-02 | 0.135 | -2 | +0.449 | +0.575
+hamgnn_h_direct | 1991 | 5.76e-01 | 7.29e-02 | 0.001 | -5 | +0.455 | +0.676
+nextham_h_delta | 1990 | 3.76e-02 | 7.27e-02 | 0.657 | -1 | +0.725 | +0.796
+oracle_density | 1993 | 8.70e-06 | 7.27e-02 | 1.000 | +13 | +0.039 | +0.309
+oracle_dm | 1993 | 4.50e-08 | 7.27e-02 | 1.000 | +15 | +0.501 | +0.595
+oracle_h | 1993 | 4.47e-08 | 7.27e-02 | 1.000 | +15 | +0.502 | +0.596
+
+pooled over 9 learned initializers: n=17897, Spearman(log drho1/drho1_SAD, I_init/I_SAD) = +0.837
+model level (median log10 drho1 ratio, median dI):
+  charge3net_tcd             -1.04 +3
+  electrafi_rho_direct       -0.80 +1
+  nextham_h_delta            -0.26 -1
+  charge3net_dcd             -0.15 -1
+  hamgnn_dm_delta_updated    -0.11 +0
+  edengnn_dcd                -0.11 -1
+  hamgnn_dm_direct           +0.35 -2
+  hamgnn_h_direct            +0.82 -5
+  deephe3_h_direct           +0.84 -6
+model-level Spearman: -0.915

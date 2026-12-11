@@ -21,7 +21,10 @@ Definitions for a strict converged pair `i` are:
 Missing logs, runtime crashes, and runs reaching the configured SCF limit are
 kept in the convergence denominator. Iteration and timing summaries use only
 strict pairs. Timing sums the per-iteration `GE*` times from `running.log`; it
-does not include neural inference or export.
+does not include neural inference, export, or the `INIT SCF` step that
+precedes the first iteration. The camera-ready paper reports SCF speedup with
+the `INIT SCF` step included and end-to-end speedup with inference included;
+those analyses are in `aaai27/`.
 
 The `slurm/reanalyze_table4_debug.sh` template uses a 30-minute debug job. Set
 `BENCHMARK_ROOT`, `REFERENCE_ROOT`, and `OUTPUT_DIR` for the target system.

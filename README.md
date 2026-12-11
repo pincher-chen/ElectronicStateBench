@@ -21,7 +21,7 @@ standard superposition-of-atomic-densities (SAD) initializer?
 | `training/` | final configurations, launch recipes, and custom training adapters |
 | `inference/` | model inference, residual reconstruction, and ABACUS export code |
 | `checkpoints/` | nine frozen inference checkpoints stored with Git LFS |
-| `evaluation/` | paired SCF-log analysis, native-error metrics, paper-figure code, and released results |
+| `evaluation/` | paired SCF-log analysis, native-error metrics, paper-figure code, released results, and the camera-ready analyses in `evaluation/aaai27/` |
 | `models/` | redistributable model snapshots used by the benchmark |
 | `patches/` | pinned patches for ELECTRAFI and DeepH-E3 |
 | `third_party/` | dependency revisions, licenses, and installation helper |
@@ -62,7 +62,10 @@ tar -tzf data/examples/agm003157768.tar.gz
    settings for learned and SAD initializers; analyze paired logs with
    `evaluation/scripts/analyze_scf_table4.py`.
 4. **Paper artifacts:** regenerate summary tables and figures from
-   `evaluation/results/` and `evaluation/figures/`.
+   `evaluation/results/` and `evaluation/figures/`. The camera-ready timing
+   (including initialization and inference), final-state agreement,
+   constraint/spectral diagnostics, and interpolated-oracle results are
+   regenerated from `evaluation/aaai27/`; see its README.
 
 Full rhoHD-43K is not committed because its canonical and model-specific
 representations are several terabytes. The fixed 43,851-material split and
@@ -77,8 +80,13 @@ for the release boundary and archive schema.
   native-error or SCF evaluation.
 - SCF statistics use strict pairs for which both the learned and SAD runs
   converge. Failed or missing runs remain in the convergence denominator.
-- Reported SCF-loop timing excludes neural inference, serialization, and
-  residual-reference generation.
+- `evaluation/results/` reports SCF-loop time: the sum of per-iteration
+  times, excluding neural inference, serialization, residual-reference
+  generation, and the interface initialization step (initial eigensolve for
+  injected `H`, charge reconstruction for injected `D`). The camera-ready
+  Table 3 adds the initialization step, and the end-to-end speedup (1.08x for
+  Charge3Net-E3-rho) adds measured inference time; both are in
+  `evaluation/aaai27/`.
 - The nine frozen inference checkpoints are stored with Git LFS under
   `checkpoints/`. `inference/MODEL_PROVENANCE.md` records their identities and
   SHA-256 digests.
