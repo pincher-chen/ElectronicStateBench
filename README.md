@@ -7,7 +7,7 @@
 > [`evaluation/aaai27/`](evaluation/aaai27/README.md).
 
 <p align="center">
-  <img src="docs/framework.png" alt="Benchmark overview: build the rhoHD-43K corpus, learn rho/D/H initializers, inject them into a fixed ABACUS SCF loop, and measure paired outcomes against SAD." width="100%">
+  <img src="docs/figure1.png" alt="One ground state, three views: the charge density rho, Hamiltonian H and density matrix D are linked by the SCF loop (build H from rho, diagonalize to D, reconstruct rho), and a learned initial state can enter at any of the three." width="55%">
 </p>
 
 ElectronicStateBench is the reproduction repository for a periodic-DFT
@@ -86,14 +86,15 @@ tar -tzf data/examples/agm003157768.tar.gz
    settings for learned and SAD initializers; analyze paired logs with
    `evaluation/scripts/analyze_scf_table4.py`.
 4. **Paper artifacts:** regenerate summary tables and figures from
-   `evaluation/results/` and `evaluation/figures/` (`make_fig_hcd_coverage.py`
-   for Figure 3, `make_paper_figures.py` for Figure 4). The camera-ready timing
+   `evaluation/results/` and `evaluation/figures/` (`make_fig1.py` for Figure 1,
+   `make_fig_hcd_coverage.py` for Figure 3, `make_paper_figures.py` for Figure 4). The camera-ready timing
    (including initialization and inference), final-state agreement,
    constraint/spectral diagnostics, and interpolated-oracle results are
    regenerated from `evaluation/aaai27/`; see its README.
 
 Full rhoHD-43K is not committed because its canonical and model-specific
-representations are several terabytes. The fixed 43,851-material split and
+representations are several terabytes; it is distributed through the AI4M
+platform, <https://ai4m.nscc-gz.cn/>. The fixed 43,851-material split and
 1,999-material closed-loop subset are committed. See [data/README.md](data/README.md)
 for the release boundary and archive schema.
 

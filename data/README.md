@@ -39,8 +39,9 @@ Fourier coefficients).
 The complete native archives and processed caches are not mirrored in Git.
 Stage-1 materialization is close to 1 TiB and the selected multitask-ready
 layer is about 2.9 TB. The scripts in `dataset/` rebuild these layers from the
-native ABACUS outputs. A future object-store or archival DOI should be used for
-the complete payload; Git LFS is intentionally not required for this checkout.
+native ABACUS outputs. The complete payload is distributed through the AI4M
+platform, <https://ai4m.nscc-gz.cn/>; Git LFS is intentionally not required for
+this checkout.
 
 ## Attribution and license
 
