@@ -1,7 +1,8 @@
 # Frozen inference checkpoints
 
-This directory contains the nine checkpoints used by the released benchmark.
-The 599.9 MiB payload is stored with Git LFS; install Git LFS before cloning or
+This directory contains the nine checkpoints used by the released benchmark and
+the two residual-density checkpoints retrained for the AAAI-27 camera-ready version.
+The 633.0 MiB payload is stored with Git LFS; install Git LFS before cloning or
 run `git lfs pull` in an existing clone.
 
 | File | Target | Objective | Size (bytes) |
@@ -15,6 +16,8 @@ run `git lfs pull` in an existing clone.
 | `hamgnn_matrix_h_direct.ckpt` | H | direct | 43,124,050 |
 | `deephe3_h_direct.pkl` | H | direct | 57,383,419 |
 | `nextham_h_residual.pt` | H | residual | 21,972,008 |
+| `charge3net_e3_rho_residual_camera_ready.pt` | rho | residual (camera-ready, vs rho_SAD) | 23,629,882 |
+| `edengnn_rho_residual_camera_ready.pt` | rho | residual (camera-ready, vs rho_SAD, periodic graphs) | 11,073,438 |
 
 Verify all binaries from the repository root:
 

@@ -30,7 +30,7 @@ standard superposition-of-atomic-densities (SAD) initializer?
 | `dataset/` | deterministic preprocessing and validation code |
 | `training/` | final configurations, launch recipes, and custom training adapters |
 | `inference/` | model inference, residual reconstruction, and ABACUS export code |
-| `checkpoints/` | nine frozen inference checkpoints stored with Git LFS |
+| `checkpoints/` | nine frozen inference checkpoints and two camera-ready residual-density retrains, stored with Git LFS |
 | `evaluation/` | paired SCF-log analysis, native-error metrics, paper-figure code, released results, and the camera-ready analyses in `evaluation/aaai27/` |
 | `models/` | redistributable model snapshots used by the benchmark |
 | `patches/` | pinned patches for ELECTRAFI and DeepH-E3 |
@@ -67,7 +67,7 @@ tar -tzf data/examples/agm003157768.tar.gz
 2. **Model training/inference:** materialize model-specific inputs from the
    complete rhoHD-43K corpus, install the pinned third-party code, and use the
    recipes under `training/` and `inference/`.
-3. **Closed-loop evaluation:** export an ABACUS-readable charge restart,
+3. **Closed-loop evaluation:** export an ABACUS-readable charge restart or real-space cube,
    `dmrs1_nao.csr`, or `hrs1_nao.csr`; run the same ABACUS build and numerical
    settings for learned and SAD initializers; analyze paired logs with
    `evaluation/scripts/analyze_scf_table4.py`.
@@ -94,10 +94,11 @@ for the release boundary and archive schema.
   times, excluding neural inference, serialization, residual-reference
   generation, and the interface initialization step (initial eigensolve for
   injected `H`, charge reconstruction for injected `D`). The camera-ready
-  Table 3 adds the initialization step, and the end-to-end speedup (1.08x for
-  Charge3Net-E3-rho) adds measured inference time; both are in
-  `evaluation/aaai27/`.
-- The nine frozen inference checkpoints are stored with Git LFS under
+  Table 3 adds the initialization step and an end-to-end column that also counts
+  recorded GPU inference and residual-reference generation (1.03-1.18x for the
+  learned densities); both are in `evaluation/aaai27/`.
+- The nine frozen inference checkpoints, and the two residual-density
+  checkpoints retrained for the camera-ready version, are stored with Git LFS under
   `checkpoints/`. `inference/MODEL_PROVENANCE.md` records their identities and
   SHA-256 digests.
 

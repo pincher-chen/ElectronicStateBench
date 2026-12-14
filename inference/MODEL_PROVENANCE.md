@@ -15,6 +15,15 @@ The following frozen checkpoints are distributed through Git LFS under
 | H | HamGNN-Matrix direct | `hamgnn_matrix_h_direct.ckpt` | `e955bc47e11a4291d7a57960f5f36e41fe330d81f0e5d75723f40cc44cee3bbd` |
 | H | DeepH-E3 direct, epoch 27 | `deephe3_h_direct.pkl` | `cb2fc10c70a1afb05ef1cdb903e297214c77844c2c503f5ead03bcd59bc739dc` |
 | H | NextHAM residual | `nextham_h_residual.pt` | `70ac85d206fd47f6cc2357f34e48e5d89f194d83cd8f76ca31fedccd4e5791fa` |
+| rho | Charge3Net-E3 residual, camera-ready (step 300,000) | `charge3net_e3_rho_residual_camera_ready.pt` | `7d2c7f59e914a4db1223516ba865c04912a699b0f42eebbd475f5f407b061ace` |
+| rho | EdenGNN residual, camera-ready (step 297,420) | `edengnn_rho_residual_camera_ready.pt` | `af734c8b8ba097189571258c27d471c9b62e207c17b56ca2cad9b87383324c72` |
+
+The two camera-ready residual-density checkpoints produce the AAAI-27 camera-ready rows
+(`evaluation/aaai27/`). They predict rho_* - rho_SAD, the converged density minus the
+superposition of atomic densities from which the default ABACUS run starts; EdenGNN builds
+its graphs with periodic images. The reconstructed rho_SAD + drho is injected as a
+real-space `chg.cube`. The review-version residual-density checkpoints above predict the
+difference to the one-step density and are kept for the review-version results.
 
 DeepH-E3 model-construction metadata and the exact training-source snapshot are
 under `../models/deephe3_h_direct/frozen_model/src/`. The selected checkpoint

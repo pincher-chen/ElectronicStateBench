@@ -1,0 +1,26 @@
+case | n | median drho1 (init) | median drho1 (SAD) | frac drho1<SAD | med dI | Spearman(drho1, I_init/I_SAD) | Spearman(log drho1 ratio vs SAD, ratio)
+charge3net_dcd | 1992 | 5.13e-03 | 7.27e-02 | 1.000 | +3 | +0.325 | +0.470
+charge3net_tcd | 1992 | 6.33e-03 | 7.27e-02 | 0.999 | +3 | +0.321 | +0.510
+deephe3_h_direct | 1992 | 5.78e-01 | 7.28e-02 | 0.002 | -6 | +0.440 | +0.615
+edengnn_dcd | 1991 | 8.29e-03 | 7.26e-02 | 1.000 | +2 | +0.261 | +0.431
+electrafi_rho_direct | 1984 | 1.15e-02 | 7.28e-02 | 0.998 | +1 | +0.306 | +0.522
+hamgnn_dm_delta_updated | 1992 | 5.71e-02 | 7.27e-02 | 0.603 | +0 | +0.548 | +0.590
+hamgnn_dm_direct | 1993 | 1.69e-01 | 7.27e-02 | 0.135 | -2 | +0.449 | +0.575
+hamgnn_h_direct | 1991 | 5.76e-01 | 7.29e-02 | 0.001 | -5 | +0.455 | +0.676
+nextham_h_delta | 1990 | 3.76e-02 | 7.27e-02 | 0.657 | -1 | +0.725 | +0.796
+oracle_density | 1992 | 3.91e-08 | 7.27e-02 | 1.000 | +15 | -0.117 | +0.076
+oracle_dm | 1993 | 4.50e-08 | 7.27e-02 | 1.000 | +15 | +0.501 | +0.595
+oracle_h | 1993 | 4.47e-08 | 7.27e-02 | 1.000 | +15 | +0.502 | +0.596
+
+pooled over 9 learned initializers: n=17917, Spearman(log drho1/drho1_SAD, I_init/I_SAD) = +0.881
+model level (median log10 drho1 ratio, median dI):
+  charge3net_dcd             -1.14 +3
+  charge3net_tcd             -1.04 +3
+  edengnn_dcd                -0.93 +2
+  electrafi_rho_direct       -0.80 +1
+  nextham_h_delta            -0.26 -1
+  hamgnn_dm_delta_updated    -0.11 +0
+  hamgnn_dm_direct           +0.35 -2
+  hamgnn_h_direct            +0.82 -5
+  deephe3_h_direct           +0.84 -6
+model-level Spearman: -0.979

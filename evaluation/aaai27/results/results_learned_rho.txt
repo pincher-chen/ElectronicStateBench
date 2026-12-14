@@ -1,0 +1,39 @@
+# Table 3, rho rows
+case injection | conv | med I | med dI [IQR] | faster pairs (%) | S_T (GE + INIT) | GE only
+oracle_density review (binary restart) | 1993/1999 = 99.70% | 3 | +13 [+12,+15] | 1993/1993 (100.0) | 5.293x | 5.300x
+oracle_density camera-ready (cube) | 1992/1999 = 99.65% | 1 | +15 [+14,+17] | 1992/1992 (100.0) | 14.714x | 15.909x
+charge3net_tcd review (binary restart) | 1987/1999 = 99.40% | 14 | +3 [+2,+3] | 1806/1987 (90.9) | 1.179x | 1.179x
+charge3net_tcd camera-ready (cube) | 1992/1999 = 99.65% | 14 | +3 [+2,+3] | 1808/1992 (90.8) | 1.242x | 1.256x
+edengnn_dcd review (binary restart) | 1985/1999 = 99.30% | 18 | -1 [-3,+0] | 367/1985 (18.5) | 0.929x | 0.929x
+edengnn_dcd camera-ready (cube) | 1991/1999 = 99.60% | 14 | +2 [+2,+3] | 1832/1991 (92.0) | 1.226x | 1.238x
+charge3net_dcd review (binary restart) | 1983/1999 = 99.20% | 18 | -1 [-3,+0] | 367/1983 (18.5) | 0.934x | 0.934x
+charge3net_dcd camera-ready (cube) | 1992/1999 = 99.65% | 13 | +3 [+2,+4] | 1902/1992 (95.5) | 1.282x | 1.294x
+
+# Review-version Table A4, direct Charge3Net-E3, with the recorded 4-GPU inference times of c3_inference_time.csv
+# (seconds, medians; T includes INIT). Superseded: the camera-ready Table A4 is e2e_camera_ready.py
+charge3net_tcd review: n=1987 | T_SAD 411 | T_ML 344 | T_inf 23 | S_T 1.179x | end-to-end 1.080x | aggregate 1.026x | faster 73%
+charge3net_tcd camera-ready: n=1992 | T_SAD 411 | T_ML 316 | T_inf 23 | S_T 1.242x | end-to-end 1.128x | aggregate 1.123x | faster 76%
+
+# Timing control: direct Charge3Net-E3, same checkpoint, crystals with identical iteration counts in both campaigns
+identical iteration count: 1946/1986; cube/review loop time median 0.985 [IQR 0.780, 0.997], p10 0.756; aggregate 0.903
+
+# Final-state agreement, all 12 cases (strict pairs with a final energy)
+set | pairs | max |dE| meV/atom | max |d gap| meV | max |d E_F| meV
+review | 23872 | 2.36e-06 | 0.447 | 0.008
+camera-ready (rho rows from cubes) | 23895 | 2.36e-06 | 0.447 | 0.008
+
+# Table 2 density block (1,992 crystals; pooled full-grid error; ratio = rho_SAD error / model error)
+SAD superposition rho_SAD        5.4288e-02  x1.00
+ELECTRAFI-rho (review export)    9.7351e-03  x5.58
+Charge3Net-E3-rho                4.4286e-03  x12.26
+Charge3Net-E3-drho               3.7792e-03  x14.36
+EdenGNN-drho                     6.3463e-03  x8.55
+
+# Per-crystal native error vs SCF outcome on strict pairs (camera-ready rows)
+case | n | Spearman(err, I_init/I_SAD) | frac err < rho_SAD | frac faster among those
+electrafi_rho_direct | 1983 | +0.211 | 1.000 | 0.586
+charge3net_tcd | 1992 | +0.131 | 1.000 | 0.908
+charge3net_dcd | 1992 | +0.203 | 1.000 | 0.955
+edengnn_dcd | 1991 | +0.136 | 1.000 | 0.920
+
+wrote final_state_camera_ready.csv
