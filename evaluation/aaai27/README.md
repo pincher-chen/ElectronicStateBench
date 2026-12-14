@@ -23,7 +23,8 @@ python ../scripts/learned_rho_cube.py final_state_all.csv init_overhead.csv c3_i
     learned_rho_c3_direct_cube.csv learned_rho_edengnn_cube.csv learned_rho_c3_residual_cube.csv \
     native/rho_native_cube1992.csv final_state_camera_ready.csv                    # results_learned_rho.txt
 python ../scripts/collect_inference_time.py c3_inference_time.csv inference_records/edengnn_dcd_test_set_time.csv \
-    inference_records/charge3net_dcd_test_set_time.csv inference_time_camera_ready.csv
+    inference_records/charge3net_dcd_test_set_time.csv inference_records/charge3net_tcd_pilot80_same_allocation_test_set_time.csv \
+    inference_records/charge3net_dcd_retime140.csv inference_records/matrix_inference_time.csv inference_time_camera_ready.csv
 python ../scripts/e2e_camera_ready.py final_state_camera_ready.csv init_overhead.csv inference_time_camera_ready.csv  # results_e2e_camera_ready.txt
 python ../scripts/e4_residual.py final_state_camera_ready.csv                      # results_e4_camera_ready.txt
 python ../scripts/e6_bootstrap.py final_state_camera_ready.csv                     # results_e6_bootstrap_camera_ready.txt
@@ -36,7 +37,7 @@ python ../scripts/e6_bootstrap.py final_state_camera_ready.csv                  
 | Table 3, SCF speedup including the interface initialization step (initial generalized eigensolve for injected `H`, charge reconstruction for injected `D`), e.g. oracle `H` 15.19x -> 7.44x | `results_check_init.txt` | `summarize_init_overhead.py` |
 | Table 3, oracle rho ("True charge density") row: 99.65%, median I 1, median dI +15 [+14,+17], 1992 (100.0) faster, 14.71x (real-space cube injection; see below) | `results_oracle_rho.txt`, Table 3 section | `oracle_rho_cube.py` |
 | Table 3, learned rho rows (real-space cubes; see below): Charge3Net-E3-rho 99.65%, 14, +3 [+2,+3], 1808 (90.8), 1.24x; Charge3Net-E3-drho 99.65%, 13, +3 [+2,+4], 1902 (95.5), 1.28x; EdenGNN-drho 99.60%, 14, +2 [+2,+3], 1832 (92.0), 1.23x | `results_learned_rho.txt`, Table 3 section | `learned_rho_cube.py` |
-| Table 3, E2E spd. column and Table A4: ELECTRAFI 1.06x, Charge3Net-E3-rho 1.13x, Charge3Net-E3-drho 1.03x, EdenGNN-drho 1.18x; matrix rows <=0.89x, <=1.00x, <=0.72x, <=0.69x, <=0.91x (inference omitted) | `results_e2e_camera_ready.txt` | `e2e_camera_ready.py` |
+| Table 3, E2E spd. column and Table A4: ELECTRAFI 1.06x, Charge3Net-E3-rho 1.13x, Charge3Net-E3-drho 1.16x, EdenGNN-drho 1.18x; HamGNN-Matrix-D 0.89x, -dD 0.93x, -H 0.72x, DeepH-E3-H 0.67x, NextHAM-dH 0.87x | `results_e2e_camera_ready.txt` | `e2e_camera_ready.py` |
 | Table 2, density block: pooled full-grid error rho_SAD 5.429e-2, ELECTRAFI 9.735e-3, Charge3Net-E3-rho 4.429e-3, Charge3Net-E3-drho 3.779e-3, EdenGNN-drho 6.346e-3 (1,992 crystals) | `results_learned_rho.txt`, Table 2 section | `learned_rho_cube.py` (`pooled_native_rho.py` built the input) |
 | Table 3 caption, bootstrap 95% intervals of median dI span at most one iteration | `results_e6_bootstrap_camera_ready.txt` (review version: `results_e6_bootstrap.txt`) | `e6_bootstrap.py` |
 | Final-state agreement: 23,895 converged pairs, max \|dE\| 2.4e-6 meV/atom, no gap or Fermi-level difference above 10 meV | `results_learned_rho.txt`, agreement section (`results_e1e2e3.txt`, section E3, has the review-version 23,872 pairs) | `learned_rho_cube.py`, `analyze.py` |
@@ -105,13 +106,26 @@ review-version residual files stay in place for the review-version results.
 that produced each injected prediction (four H100s, batch 1, 2,500 probes per forward
 batch; the trainer's time includes data loading and probe-graph construction, summed
 over probe chunks): `c3_inference_time.csv` for direct Charge3Net-E3,
-`inference_records/*_test_set_time.csv` for the two residual models, and the ELECTRAFI
-test-run record in `native/`. `T_ref` is the SAD run's `INIT SCF` time (median 0.08 s)
-for residual rows: it yields rho_SAD exactly and is a lower bound for D0 and H0. Matrix-model
-inference is not included: their end-to-end values set `T_inf = 0` and are upper
-bounds. The residual Charge3Net-E3 record (median 67.6 s) is
-2.9 times the direct one (22.9 s) for the same architecture and inference settings; the
-records are used as recorded.
+`inference_records/edengnn_dcd_test_set_time.csv` for EdenGNN, and the ELECTRAFI test-run
+record in `native/`. `T_ref` is the SAD run's `INIT SCF` time (median 0.08 s)
+for residual rows, which yields rho_SAD and H0; D0 needs one more SCF step, so residual D
+also adds the SAD run's mean iteration time (median `T_ref` 26 s).
+
+For the five D/H models, `T_inf` runs from the model input to the written CSR file the
+solver reads (`inference_records/matrix_inference_time.csv`, from
+`collect_matrix_inference_time.py`). DeepH-E3 logged it per structure (graph build,
+forward and HDF5 write, plus the CSR export). HamGNN and NextHAM did not, so their time is
+the interval between consecutive CSR files written by the same sequential inference worker
+(file times, one-second resolution; a worker's first structure takes the worker's median).
+On DeepH-E3 this interval matches the recorded time (median ratio 1.000, IQR 0.986-1.015).
+Graph inputs precomputed from the structure are not counted. Medians: HamGNN 1 s,
+DeepH-E3 18 s, NextHAM 19 s. Residual Charge3Net-E3 shares the direct model's architecture, probe grid and inference
+settings, and is assigned the direct per-structure record. Its own cube-export run
+(`inference_records/charge3net_dcd_test_set_time.csv`, median 67.6 s) is 3.0 times the
+direct record, whereas the direct model run on that same allocation is 1.07 times
+(`charge3net_tcd_pilot80_same_allocation_test_set_time.csv`, 80 crystals), and a re-timing of
+the residual model with `time_density.py` (`charge3net_dcd_retime140.csv`, 140 crystals, one
+H100) gives 1.03 (IQR 1.01-1.05). `collect_inference_time.py` prints the three ratios.
 
 ## Released inputs (`results/`)
 
@@ -126,8 +140,8 @@ records are used as recorded.
 | `learned_rho_c3_direct_cube.csv`, `learned_rho_edengnn_cube.csv`, `learned_rho_c3_residual_cube.csv` | Per crystal (1,992; EdenGNN 1,991 converged): the same fields as `oracle_density_cube.csv`, without the Slurm job, for the three camera-ready learned-rho cube runs. |
 | `native/rho_native_cube1992.csv` | Per crystal (1,992): electron count, grid points, cell volume, and full-grid density error (percent) of rho_SAD and the four density models against the converged density. |
 | `final_state_camera_ready.csv` | Derived: `final_state_all.csv` with the oracle and learned rho rows replaced by their cube runs, plus `model_init_s`. |
-| `inference_records/` | Per-structure inference records (`filename,time`) of the residual Charge3Net-E3 and EdenGNN cube-export runs. |
-| `inference_time_camera_ready.csv` | Derived: per-structure GPU inference time of the four learned rho initializers. |
+| `inference_records/` | Per-structure inference records (`filename,time`) of the residual Charge3Net-E3 and EdenGNN cube-export runs and of the 80-crystal direct Charge3Net-E3 pilot on the residual run's allocation; the 140-crystal residual Charge3Net-E3 re-timing (`charge3net_dcd_retime140.csv`); and `matrix_inference_time.csv` (case, crystal, seconds, source) for the five D/H models. |
+| `inference_time_camera_ready.csv` | Derived: per-structure GPU inference time of the nine learned initializers. |
 | `e5_sample.ids`, `e5_runs.csv` | The 100 interpolation crystals and the 909 interpolated SCF runs at alpha = 0.1, 0.25, 0.5 (9 cases x 101 crystals; the one crystal outside `e5_sample.ids` was a pilot and is ignored by `e5_analyze.py`). alpha = 0 and 1 are the oracle and learned rows of `final_state_all.csv`. |
 
 ## Scripts that need the raw ABACUS work tree
@@ -145,4 +159,6 @@ as an argument.
 | `e5_prepare.py`, `e5_submit.sh`, `e5_collect.py` | Interpolated initial states, Slurm submission, and `e5_runs.csv` |
 | `collect_oracle_rho_cube.py` | `oracle_density_cube.csv`, from the cube restart campaign (uses `parse_logs.parse` for the final state) |
 | `collect_learned_rho_cube.py` | `learned_rho_*_cube.csv`, from each campaign's reconciled `raw_scf.csv` (checks every log's SHA-256) |
+| `time_density.py` | `inference_records/charge3net_dcd_retime140.csv` (needs a GPU and the Charge3Net-E3 source) |
+| `collect_matrix_inference_time.py` | `inference_records/matrix_inference_time.csv`, from the D/H inference work tree (DeepH-E3 records, CSR file times) |
 | `pooled_native_rho.py` | `native/rho_native_cube1992.csv`, from the ELECTRAFI CHGCAR exports, the Charge3Net-E3 manifest and the per-model cube QA tables (needs pandas, numpy) |

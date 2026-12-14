@@ -37,7 +37,10 @@ DERIVED = [
                                       "learned_rho_c3_residual_cube.csv", "native/rho_native_cube1992.csv", "OUT"]),
     ("inference_time_camera_ready.csv", ["collect_inference_time.py", "c3_inference_time.csv",
                                          "inference_records/edengnn_dcd_test_set_time.csv",
-                                         "inference_records/charge3net_dcd_test_set_time.csv", "OUT"]),
+                                         "inference_records/charge3net_dcd_test_set_time.csv",
+                                         "inference_records/charge3net_tcd_pilot80_same_allocation_test_set_time.csv",
+                                         "inference_records/charge3net_dcd_retime140.csv",
+                                         "inference_records/matrix_inference_time.csv", "OUT"]),
 ]
 
 

@@ -95,7 +95,7 @@ for the release boundary and archive schema.
   generation, and the interface initialization step (initial eigensolve for
   injected `H`, charge reconstruction for injected `D`). The camera-ready
   Table 3 adds the initialization step and an end-to-end column that also counts
-  recorded GPU inference and residual-reference generation (1.03-1.18x for the
+  recorded inference and residual-reference generation (1.06-1.18x for the
   learned densities); both are in `evaluation/aaai27/`.
 - The nine frozen inference checkpoints, and the two residual-density
   checkpoints retrained for the camera-ready version, are stored with Git LFS under
