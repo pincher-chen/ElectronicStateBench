@@ -11,6 +11,7 @@ This repository separates benchmark integration from upstream model code.
 | DeepH-E3 | `036bf95b996052ef778c5c38e3c54c2ac0e2b591` | benchmark snapshot in `models/deephe3_h_direct`; clone plus patch also provided | MIT |
 | NextHAM | author-provided research snapshot | adapters only | no redistribution license found |
 | ABACUS | `pincher-chen/abacus-develop@f467bd2980a71fd9414f45a1f1d65f14c3a33005` | external solver fork | LGPL-3.0 |
+| ABACUSflow | `pincher-chen/ABACUSflow` | workflow driver (`abacus.py`) used by the label-generation and closed-loop job scripts | MIT |
 
 Install the pinned public repositories and apply benchmark modifications:
 
