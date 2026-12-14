@@ -1,0 +1,17 @@
+# Table 3, oracle rho
+injection | conv | med I | med dI [IQR] | faster pairs (%) | S_T (GE + INIT) | GE only | med model INIT s
+binary restart (review) | 1993/1999 = 99.70% | 3 | +13 [+12,+15] | 1993/1993 (100.0) | 5.293x | 5.300x | 0.08
+real-space cube (camera-ready) | 1992/1999 = 99.65% | 1 | +15 [+14,+17] | 1992/1992 (100.0) | 14.714x | 15.909x | 1.52
+not converged in the cube campaign: 7; SAD converged for: ['agm005068910']
+
+# Final-state agreement (strict pairs with a final energy)
+set | pairs | max |dE| meV/atom | max |d gap| meV | max |d E_F| meV
+oracle rho, binary restart | 1993 | 1.54e-06 | 0.005 | 0.003
+oracle rho, cube | 1992 | 1.61e-06 | 0.008 | 0.008
+all 12 cases, review | 23872 | 2.36e-06 | 0.447 | 0.008
+all 12 cases, camera-ready | 23871 | 2.36e-06 | 0.447 | 0.008
+
+# Table A5, rho at alpha = 0 (100 interpolation crystals)
+injection | conv | med I | med dI [IQR] | faster %
+binary restart (review) | 100/100 | 3 | +14 [+12,+16] | 100
+real-space cube (camera-ready) | 100/100 | 1 | +16 [+14,+18] | 100

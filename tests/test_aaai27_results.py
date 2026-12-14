@@ -16,6 +16,8 @@ CASES = [
     ("results_e4.txt", [["e4_aggregate.py"], ["e4_residual.py", "final_state_all.csv"]]),
     ("results_e5.txt", [["e5_analyze.py", "e5_runs.csv"]]),
     ("results_e6_bootstrap.txt", [["e6_bootstrap.py", "final_state_all.csv"]]),
+    ("results_oracle_rho.txt", [["oracle_rho_cube.py", "final_state_all.csv", "init_overhead.csv",
+                                 "oracle_density_cube.csv", "e5_sample.ids"]]),
 ]
 
 
