@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the overview and compact closed-loop figures for the paper."""
+"""Generate the closed-loop summary figure (Figure 4 of the camera-ready paper)."""
 
 from pathlib import Path
 
@@ -19,12 +19,12 @@ TEXT = "#20262E"
 MUTED = "#5D6872"
 BORDER = "#C8D0D8"
 PANEL = "#F7F9FA"
-RHO = "#3F8F8C"
-DM = "#4E6FA3"
-HAM = "#B47A3C"
-ORACLE = "#6F7479"
-GOOD = "#EAF4EC"
-BAD = "#FAEEEE"
+RHO = "#2A6FBB"  # same rho/D/H colors as Figures 1-2: rho blue
+DM = "#2E8B57"  # D green
+HAM = "#DD7A08"  # H orange
+ORACLE = "#5F6670"
+GOOD = "#FFFFFF"  # only the slower-than-SAD region is shaded
+BAD = "#F1F3F4"
 ARROW = "#65717C"
 
 
@@ -288,6 +288,30 @@ def make_hcd_coverage() -> None:
     ax0.set_xticks(xpos)
     ax0.set_xticklabels(atom_labels, rotation=28, ha="right", rotation_mode="anchor", fontsize=5.2)
     ax0.set_ylabel("Structures (%)")
+    ax0.set_ylim(0, max(full_bins.max(), test_bins.max()) * 1.23)
+    ax0.legend(
+        handles=[
+            Rectangle((0, 0), 1, 1, facecolor=corpus_color, edgecolor="none", label="Full"),
+            Line2D(
+                [0],
+                [0],
+                color=test_color,
+                marker="o",
+                markersize=3.0,
+                markerfacecolor="white",
+                markeredgewidth=0.8,
+                linewidth=1.25,
+                label="Test",
+            ),
+        ],
+        loc="upper left",
+        bbox_to_anchor=(0.02, 0.98),
+        handlelength=1.2,
+        handletextpad=0.45,
+        labelspacing=0.22,
+        borderaxespad=0,
+        fontsize=5.8,
+    )
 
     # Panel b: chemical complexity in the full and frozen subsets.
     species = np.arange(1, 8)
@@ -300,6 +324,7 @@ def make_hcd_coverage() -> None:
             edgecolor="white", linewidth=0.45, label="Frozen test set", zorder=3)
     ax1.set_xticks(species)
     ax1.set_ylabel("Structures (%)")
+    ax1.set_ylim(0, max(full_pct.max(), test_pct.max()) * 1.18)
 
     # Panel c: compact main-group periodic table, colored by structure count.
     element_position = {
@@ -364,10 +389,10 @@ def make_hcd_coverage() -> None:
             Rectangle((0, 0), 1, 1, facecolor=corpus_color, edgecolor="none", label="Full"),
             Rectangle((0, 0), 1, 1, facecolor=test_color, edgecolor="none", label="Test"),
         ],
-        loc="lower right",
-        bbox_to_anchor=(1.0, 0.96),
+        loc="upper left",
+        bbox_to_anchor=(0.02, 0.98),
         ncol=1,
-        handlelength=1.0,
+        handlelength=1.2,
         handletextpad=0.45,
         labelspacing=0.22,
         borderaxespad=0,
@@ -386,7 +411,6 @@ def make_compact_results() -> None:
     """Summarize interface headroom and the offline/closed-loop mismatch."""
     data = pd.read_csv(HERE / "fig_scf_summary_data.csv")
     data["relative_native_error"] = data["native_error"] / data["reference_error"]
-    data = data[data["model"] != "EdenGNN-Drho"].copy()
 
     fig, (ax0, ax1) = plt.subplots(
         1,
@@ -398,16 +422,16 @@ def make_compact_results() -> None:
     # Panel a: per-interface oracle ceiling versus the strongest learned median.
     targets = [r"Charge density $\rho$", r"Density matrix $D$", r"Hamiltonian $H$"]
     y = np.arange(3)[::-1]
-    oracle_delta = np.array([13.0, 15.0, 15.0])
+    oracle_delta = np.array([15.0, 15.0, 15.0])  # camera-ready: rho oracle via real-space cube (was +13 via binary restart)
     learned_delta = np.array([3.0, 0.0, -1.0])
-    learned_name = ["Charge3Net", r"HamGNN-$\Delta D$", r"NextHAM-$\Delta H$"]
+    learned_name = [r"Charge3Net-$\Delta\rho$", r"HamGNN-$\Delta D$", r"NextHAM-$\Delta H$"]  # camera-ready: cube re-runs
     colors = [RHO, DM, HAM]
 
     ax0.axvspan(-2.0, 0.0, color=BAD, zorder=0)
     ax0.axvspan(0.0, 16.5, color=GOOD, zorder=0)
-    ax0.axvline(0.0, color="#3C434A", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
+    ax0.axvline(0.0, color="#30343B", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
     for yi, oracle, learned, color, name in zip(y, oracle_delta, learned_delta, colors, learned_name):
-        ax0.plot([oracle, learned], [yi, yi], color="#AAB2B9", linewidth=1.6, zorder=2)
+        ax0.plot([oracle, learned], [yi, yi], color="#A7AFB8", linewidth=1.6, zorder=2)
         ax0.scatter(oracle, yi, marker="D", s=30, facecolor="white", edgecolor=ORACLE, linewidth=1.0, zorder=4)
         ax0.scatter(learned, yi, marker="o", s=35, facecolor=color, edgecolor="white", linewidth=0.7, zorder=5)
         ax0.annotate(f"+{oracle:.0f}", (oracle, yi), xytext=(0, 8), textcoords="offset points", ha="center", va="bottom", fontsize=5.8, color=ORACLE)
@@ -421,12 +445,12 @@ def make_compact_results() -> None:
     ax0.set_yticks(y)
     ax0.set_yticklabels(targets)
     ax0.set_xlabel(r"Median $\Delta I=I_{SAD}-I_{init}$  (higher is better)")
-    ax0.text(7.5, 0.97, "faster", transform=ax0.get_xaxis_transform(), ha="center", va="top", fontsize=6.0, color="#367348")
-    ax0.text(-1.0, 0.97, "slower", transform=ax0.get_xaxis_transform(), ha="center", va="top", fontsize=6.0, color="#9B3B3B")
+    ax0.text(7.5, 0.97, "faster", transform=ax0.get_xaxis_transform(), ha="center", va="top", fontsize=6.0, color=MUTED)
+    ax0.text(-1.0, 0.97, "slower", transform=ax0.get_xaxis_transform(), ha="center", va="top", fontsize=6.0, color=MUTED)
     ax0.legend(
         handles=[
             Line2D([], [], marker="D", linestyle="none", markerfacecolor="white", markeredgecolor=ORACLE, markersize=4.5, label="oracle"),
-            Line2D([], [], marker="o", linestyle="none", markerfacecolor="#718096", markeredgecolor="white", markersize=5.0, label="best learned"),
+            Line2D([], [], marker="o", linestyle="none", markerfacecolor="#7E858E", markeredgecolor="white", markersize=5.0, label="best learned"),
         ],
         loc="lower right",
         ncol=2,
@@ -438,21 +462,22 @@ def make_compact_results() -> None:
     ax0.text(-0.14, 1.03, "a", transform=ax0.transAxes, fontsize=9.0, fontweight="bold", ha="left", va="bottom")
 
     # Panel b: same-target native accuracy versus downstream SCF behavior.
-    ax1.axhspan(-6.0, 0.0, color=BAD, zorder=0)
-    ax1.axhspan(0.0, 4.0, color=GOOD, zorder=0)
-    ax1.axhline(0.0, color="#3C434A", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
-    ax1.axvline(1.0, color="#3C434A", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
+    ax1.axhspan(-7.0, 0.0, color=BAD, zorder=0)
+    ax1.axhspan(0.0, 4.2, color=GOOD, zorder=0)
+    ax1.axhline(0.0, color="#30343B", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
+    ax1.axvline(1.0, color="#30343B", linestyle=(0, (2, 2)), linewidth=0.9, zorder=1)
 
     target_color = {"rho": RHO, "D": DM, "H": HAM}
     marker = {"direct": "o", "residual": "^"}
     label_offset = {
-        "ELECTRAFI": (5, 3),
-        "Charge3Net": (5, -3),
-        "Charge3Net-Drho": (-5, -8),
-        "EdenGNN-Drho": (6, -5),
+        "ELECTRAFI": (5, -4),
+        "Charge3Net": (6, -2),
+        "Charge3Net-Drho": (-5, -4),
+        "EdenGNN-Drho": (6, -3),
         "HamGNN-D": (-5, -9),
         "HamGNN-DD": (-5, 6),
-        "HamGNN-H": (-5, 3),
+        "HamGNN-H": (-5, 5),
+        "DeepH-E3-H": (-5, -6),
         "NextHAM-DH": (5, 3),
     }
     display_name = {
@@ -463,6 +488,7 @@ def make_compact_results() -> None:
         "HamGNN-D": r"HamGNN-$D$",
         "HamGNN-DD": r"HamGNN-$\Delta D$",
         "HamGNN-H": r"HamGNN-$H$",
+        "DeepH-E3-H": r"DeepH-E3-$H$",
         "NextHAM-DH": r"NextHAM-$\Delta H$",
     }
     for row in data.itertuples(index=False):
@@ -483,21 +509,21 @@ def make_compact_results() -> None:
         )
 
     ax1.set_xscale("log")
-    ax1.set_xlim(0.065, 15.5)
-    ax1.set_ylim(-5.8, 3.8)
+    ax1.set_xlim(0.014, 15.5)
+    ax1.set_ylim(-7.5, 4.0)
     ax1.set_xticks([0.1, 0.3, 1, 3, 10])
     ax1.set_xticklabels(["0.1", "0.3", "1", "3", "10"])
-    ax1.set_yticks([-5, -3, -1, 0, 1, 3])
+    ax1.set_yticks([-6, -5, -3, -1, 0, 1, 2, 3])
     ax1.set_xlabel(r"Relative native error $\epsilon_{model}/\epsilon_{reference}$")
     ax1.set_ylabel(r"Median paired $\Delta I$  (higher is better)")
-    ax1.text(0.18, 3.45, "native error lower", fontsize=5.7, color="#367348", ha="center", va="center")
-    ax1.text(4.7, 3.45, "native error higher", fontsize=5.7, color="#8A6239", ha="center", va="center")
+    ax1.text(0.42, 3.62, "native error lower", fontsize=5.7, color=MUTED, ha="center", va="center")
+    ax1.text(4.7, 3.62, "native error higher", fontsize=5.7, color=MUTED, ha="center", va="center")
     ax1.legend(
         handles=[
-            Line2D([], [], marker="o", linestyle="none", markerfacecolor="#718096", markeredgecolor="white", markersize=5.0, label="direct"),
-            Line2D([], [], marker="^", linestyle="none", markerfacecolor="#718096", markeredgecolor="white", markersize=5.0, label="residual"),
+            Line2D([], [], marker="o", linestyle="none", markerfacecolor="#7E858E", markeredgecolor="white", markersize=5.0, label="direct"),
+            Line2D([], [], marker="^", linestyle="none", markerfacecolor="#7E858E", markeredgecolor="white", markersize=5.0, label="residual"),
         ],
-        loc="lower right",
+        loc="lower left",
         ncol=2,
         handletextpad=0.35,
         columnspacing=0.7,
@@ -517,6 +543,6 @@ def make_compact_results() -> None:
 
 
 if __name__ == "__main__":
-    make_overview()
-    make_hcd_coverage()
+    # Figure 4 (closed-loop summary). Figure 3 (coverage) is make_fig_hcd_coverage.py;
+    # make_overview() and make_hcd_coverage() are the superseded submission-version drafts.
     make_compact_results()

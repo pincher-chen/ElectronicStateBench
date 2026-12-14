@@ -22,6 +22,20 @@ The central question is closed-loop: does injecting a predicted state reduce
 the number or time of self-consistent-field (SCF) iterations relative to the
 standard superposition-of-atomic-densities (SAD) initializer?
 
+<p align="center">
+  <img src="docs/coverage.png" alt="Coverage of rhoHD-43K and its 1,999-crystal closed-loop test set: atoms per cell, elements per crystal, and element abundance on the periodic table." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/closed_loop.png" alt="Closed-loop results: (a) oracle and best learned median iteration reduction for rho, D and H; (b) native error relative to the SAD-derived reference versus median paired iteration reduction for all nine learned initializers." width="100%">
+</p>
+
+Exact converged states cut the median SCF count from 16 iterations to one for
+all three representations, but only the learned densities accelerate the loop
+(left). Native error alone does not predict the outcome: NextHAM-delta-H beats
+its `H0` reference offline yet slows the median loop (right). These are Figures
+3 and 4 of the paper.
+
 ## What is included
 
 | Path | Contents |
@@ -72,7 +86,8 @@ tar -tzf data/examples/agm003157768.tar.gz
    settings for learned and SAD initializers; analyze paired logs with
    `evaluation/scripts/analyze_scf_table4.py`.
 4. **Paper artifacts:** regenerate summary tables and figures from
-   `evaluation/results/` and `evaluation/figures/`. The camera-ready timing
+   `evaluation/results/` and `evaluation/figures/` (`make_fig_hcd_coverage.py`
+   for Figure 3, `make_paper_figures.py` for Figure 4). The camera-ready timing
    (including initialization and inference), final-state agreement,
    constraint/spectral diagnostics, and interpolated-oracle results are
    regenerated from `evaluation/aaai27/`; see its README.
