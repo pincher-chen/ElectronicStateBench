@@ -1,8 +1,8 @@
 target,model,formulation,native_error,reference_error,median_delta_i
-rho,ELECTRAFI,direct,0.0097351,0.054288,1
-rho,Charge3Net,direct,0.0044286,0.054288,3
-rho,Charge3Net-Drho,residual,0.0037792,0.054288,3
-rho,EdenGNN-Drho,residual,0.0063463,0.054288,2
+rho,ELECTRAFI,direct,0.0095213,0.053064,1
+rho,Charge3Net,direct,0.0045662,0.053064,3
+rho,Charge3Net-Drho,residual,0.0038815,0.053064,3
+rho,EdenGNN-Drho,residual,0.0065134,0.053064,2
 D,HamGNN-D,direct,0.0005389,0.00005832,-2
 D,HamGNN-DD,residual,0.0001629,0.00005832,0
 H,HamGNN-H,direct,0.002446290807,0.000213293662,-5

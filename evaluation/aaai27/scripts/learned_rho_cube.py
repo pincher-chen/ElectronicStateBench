@@ -19,9 +19,10 @@ Prints (1) Table 3 rows for review and camera-ready injection: population = 1,99
 with their unchanged SAD runs, crystals absent from a campaign count as not converged, T = GE iteration times + INIT SCF;
 (2) the review-version Table A4 for direct Charge3Net-E3 (recorded inference; the camera-ready end-to-end
 column and Table A4 come from e2e_camera_ready.py); (3) final-state agreement over all strict pairs with the
-oracle-rho and learned-rho rows replaced by their cube runs; (4) Table 2 density block (pooled full-grid error on the 1,992
-crystals with a SAD cube, reference = the SAD superposition rho_SAD from which the default run starts; pooled = per-crystal
-error weighted by reference L1 mass N_elec * n_grid / V, columns of rho_native_cube1992.csv) and per-crystal native error
+oracle-rho and learned-rho rows replaced by their cube runs; (4) Table 2 density block (full-grid error averaged over the
+1,992 crystals with a SAD cube, reference = the SAD superposition rho_SAD from which the default run starts; the pooled
+value, per-crystal error weighted by reference L1 mass N_elec * n_grid / V, is printed for reference; columns of
+rho_native_cube1992.csv) and per-crystal native error
 versus SCF outcome; (5) writes final_state_camera_ready.csv (final_state_all.csv with the four rho cases replaced by their
 cube runs; crystals without a cube run are marked not converged; extra column model_init_s = INIT SCF of the run)
 for e4_residual.py, e6_bootstrap.py and e2e_camera_ready.py.
@@ -133,14 +134,16 @@ print('set | pairs | max |dE| meV/atom | max |d gap| meV | max |d E_F| meV')
 agreement('review', review)
 agreement('camera-ready (rho rows from cubes)', cubed)
 
-print('\n# Table 2 density block (1,992 crystals; pooled full-grid error; ratio = rho_SAD error / model error)')
+print('\n# Table 2 density block (1,992 crystals; full-grid error, mean over crystals; ratio = rho_SAD error / model error;'
+      '\n# pooled = weighted by reference L1 mass, for reference)')
 N = list(csv.DictReader(open(nat)))
 w = [float(r['ref_nelec']) * float(r['grid_points']) / float(r['volume_A3']) for r in N]
 COLS = [('sad', 'SAD superposition rho_SAD'), ('electrafi', 'ELECTRAFI-rho (review export)'), ('c3_direct', 'Charge3Net-E3-rho'),
         ('c3_residual', 'Charge3Net-E3-drho'), ('edengnn_residual', 'EdenGNN-drho')]
 pooled = {c: sum(float(r[c]) * x for r, x in zip(N, w)) / sum(w) / 100 for c, _ in COLS}
+mean = {c: sum(float(r[c]) for r in N) / len(N) / 100 for c, _ in COLS}
 for c, label in COLS:
-    print(f"{label:32s} {pooled[c]:.4e}  x{pooled['sad'] / pooled[c]:.2f}")
+    print(f"{label:32s} {mean[c]:.4e}  x{mean['sad'] / mean[c]:.2f}  | pooled {pooled[c]:.4e}  x{pooled['sad'] / pooled[c]:.2f}")
 
 print('\n# Per-crystal native error vs SCF outcome on strict pairs (camera-ready rows)')
 print('case | n | Spearman(err, I_init/I_SAD) | frac err < rho_SAD | frac faster among those')

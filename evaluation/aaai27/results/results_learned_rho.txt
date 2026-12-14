@@ -22,12 +22,13 @@ set | pairs | max |dE| meV/atom | max |d gap| meV | max |d E_F| meV
 review | 23872 | 2.36e-06 | 0.447 | 0.008
 camera-ready (rho rows from cubes) | 23895 | 2.36e-06 | 0.447 | 0.008
 
-# Table 2 density block (1,992 crystals; pooled full-grid error; ratio = rho_SAD error / model error)
-SAD superposition rho_SAD        5.4288e-02  x1.00
-ELECTRAFI-rho (review export)    9.7351e-03  x5.58
-Charge3Net-E3-rho                4.4286e-03  x12.26
-Charge3Net-E3-drho               3.7792e-03  x14.36
-EdenGNN-drho                     6.3463e-03  x8.55
+# Table 2 density block (1,992 crystals; full-grid error, mean over crystals; ratio = rho_SAD error / model error;
+# pooled = weighted by reference L1 mass, for reference)
+SAD superposition rho_SAD        5.3064e-02  x1.00  | pooled 5.4288e-02  x1.00
+ELECTRAFI-rho (review export)    9.5213e-03  x5.57  | pooled 9.7351e-03  x5.58
+Charge3Net-E3-rho                4.5662e-03  x11.62  | pooled 4.4286e-03  x12.26
+Charge3Net-E3-drho               3.8815e-03  x13.67  | pooled 3.7792e-03  x14.36
+EdenGNN-drho                     6.5134e-03  x8.15  | pooled 6.3463e-03  x8.55
 
 # Per-crystal native error vs SCF outcome on strict pairs (camera-ready rows)
 case | n | Spearman(err, I_init/I_SAD) | frac err < rho_SAD | frac faster among those
